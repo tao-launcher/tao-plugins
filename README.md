@@ -1,0 +1,74 @@
+# Tao Plugins
+
+Tao Launcher 官方原生插件仓库：采用 **Git 仓库 + 静态索引 `registry.json` + `.tao`（ZIP）包 + GitHub Releases** 零服务器分发模式，供用户按需安装与更新。
+
+## 目录结构
+
+```text
+tao-plugins/
+├── plugins/
+│   └── json-format/           # JSON 格式化插件（首个官方插件）
+│       ├── plugin.json        # Tao v1 插件清单
+│       ├── icon.svg
+│       ├── index.html
+│       ├── style.css
+│       ├── theme.css          # Tao 毛玻璃双主题 token
+│       ├── sdk.js             # Tao v1 零依赖官方 SDK
+│       └── app.js
+├── scripts/
+│   ├── lib/manifest.mjs       # 清单与资源安全校验
+│   ├── lib/zip.mjs            # 零依赖确定性 .tao (PKZIP 2.0) 打包器
+│   ├── verify-plugins.mjs     # 校验全部插件
+│   ├── build-registry.mjs     # 打包 .tao + 图标 + 计算 SHA-256 + 生成 registry.json
+│   └── serve-registry.mjs     # 本地静态测试源（http://127.0.0.1:8787/registry.json）
+└── .github/workflows/
+    ├── ci.yml                 # PR / push 自动校验与打包完整性测试
+    └── release.yml            # 推 tag（v*）自动发布 .tao 与 registry.json 到 GitHub Release
+```
+
+## 当前收录插件
+
+| 插件 | ID | 版本 | 权限 | 说明 |
+|---|---|---|---|---|
+| JSON 格式化 | `com.tao.json-format` | `1.1.0` | `storage`, `clipboard.read`, `clipboard.write` | 格式化、压缩与校验 JSON，支持一键粘贴剪贴板与本地草稿保存 |
+
+## 本地命令（无需安装任何第三方 npm 依赖，Node.js >= 20）
+
+```bash
+# 1. 校验 plugins/ 下所有插件清单与资源合规性
+npm run verify
+
+# 2. 打包所有 .tao 文件、提取图标并生成 dist/registry.json
+npm run build
+
+# 3. 启动本地测试源（http://127.0.0.1:8787/registry.json）
+npm run serve
+```
+
+如需把某个插件直接软链到本机 Tao 客户端即时调试：
+
+```bash
+ln -s "$(pwd)/plugins/json-format" \
+  "$HOME/Library/Application Support/app.tao.desktop/plugins/com.tao.json-format"
+```
+
+然后在 Tao 搜索框执行 `> 重载插件` 即可生效。
+
+## 新增插件规范
+
+1. 在 `plugins/<目录名>/` 下创建插件目录，根目录必须包含 `plugin.json` 与入口 `.html`（如 `index.html`）。
+2. `plugin.json` 必须满足：
+   - `manifestVersion: 1`、`apiVersion: 1`
+   - 唯一 `id`（反向域名格式，如 `com.tao.timestamp`）与 SemVer `version`
+   - 仅声明实际需要的 `permissions`（`storage` / `clipboard.read` / `clipboard.write` / `openExternal` / `network`）；若声明 `network`，必须提供非空 `networkAllow` 域名白名单
+   - 禁止在发布版清单中保留 `devUrl`
+   - 仅包含允许的静态资源扩展名（`.html/.js/.mjs/.css/.json/.svg/.png/.jpg/.jpeg/.webp/.ico/.woff2`），禁止符号链接
+3. 运行 `npm run verify && npm run build` 确认无报错后提交 PR。
+
+## 发布新版本索引
+
+推送形如 `v0.1.0` 的 Git tag 后，GitHub Actions（`release.yml`）会自动校验、打包并发布 GitHub Release，客户端可直接订阅固定地址：
+
+```text
+https://github.com/DongXiaojian/tao-plugins/releases/latest/download/registry.json
+```
