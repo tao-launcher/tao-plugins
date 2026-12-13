@@ -1,0 +1,47 @@
+{
+  "manifestVersion": 1,
+  "apiVersion": 1,
+  "id": "com.tao.translate",
+  "name": "词典与翻译",
+  "version": "1.0.0",
+  "description": "左右双栏智能词典与长文翻译工具：单词自动展示英美音标、真人发音与词性释义，短语/文档纯净翻译并支持多语种自动识别朗读。",
+  "author": "Tao",
+  "category": "效率工具",
+  "homepage": "https://github.com/DongXiaojian/tao-plugins/tree/master/plugins/translate",
+  "minHostVersion": "0.2.0",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "keywords": [
+    "translate",
+    "dict",
+    "fanyi",
+    "word",
+    "翻译",
+    "词典",
+    "查词",
+    "单词",
+    "发音",
+    "中英"
+  ],
+  "permissions": ["storage", "clipboard.read", "clipboard.write", "network"],
+  "permissionReasons": {
+    "clipboard.read": "一键读取剪贴板中的单词或长文档进行翻译",
+    "clipboard.write": "一键复制译文结果",
+    "network": "请求翻译与词典接口获取译文、音标及单词发音"
+  },
+  "networkAllow": [
+    "translate.googleapis.com",
+    "api.dictionaryapi.dev",
+    "dict.youdao.com",
+    "openapi.youdao.com",
+    "fanyi-api.baidu.com",
+    "api.mymemory.translated.net",
+    "api-free.deepl.com",
+    "api.deepl.com",
+    "api.openai.com",
+    "api.deepseek.com"
+  ],
+  "ui": {
+    "height": 580
+  }
+}
