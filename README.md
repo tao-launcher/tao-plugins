@@ -8,6 +8,7 @@ Tao Launcher 官方原生插件仓库：采用 **Git 仓库 + 静态索引 `regi
 tao-plugins/
 ├── plugins/
 │   ├── calc-pad/              # 计算稿纸插件
+│   ├── codec/                 # 编码与哈希插件
 │   ├── subnet-calc/           # 子网掩码计算器插件
 │   └── json-format/           # JSON 格式化插件（首个官方插件）
 │       ├── plugin.json        # Tao v1 插件清单
@@ -33,6 +34,7 @@ tao-plugins/
 | 插件 | ID | 版本 | 权限 | 说明 |
 |---|---|---|---|---|
 | 计算稿纸 | `com.tao.calc-pad` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出 |
+| 编码与哈希 | `com.tao.codec` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 集 Base64 双向编解码、MD5/SHA1/SHA256/SHA512/HMAC、UUID v4/v7 生成、URL/Unicode/Hex 与 JWT 解码于一体 |
 | JSON 格式化 | `com.tao.json-format` | `1.1.0` | `storage`, `clipboard.read`, `clipboard.write` | 格式化、压缩与校验 JSON，支持一键粘贴剪贴板与本地草稿保存 |
 | 子网掩码计算器 | `com.tao.subnet-calc` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | IPv4 子网掩码与 CIDR 计算器，支持可用网段/广播地址计算、掩码十进制/十六进制双向转换与主机容量规划 |
 
