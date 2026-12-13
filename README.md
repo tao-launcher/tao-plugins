@@ -7,6 +7,7 @@ Tao Launcher 官方原生插件仓库：采用 **Git 仓库 + 静态索引 `regi
 ```text
 tao-plugins/
 ├── plugins/
+│   ├── calc-pad/              # 计算稿纸插件
 │   └── json-format/           # JSON 格式化插件（首个官方插件）
 │       ├── plugin.json        # Tao v1 插件清单
 │       ├── icon.svg
@@ -30,6 +31,7 @@ tao-plugins/
 
 | 插件 | ID | 版本 | 权限 | 说明 |
 |---|---|---|---|---|
+| 计算稿纸 | `com.tao.calc-pad` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出 |
 | JSON 格式化 | `com.tao.json-format` | `1.1.0` | `storage`, `clipboard.read`, `clipboard.write` | 格式化、压缩与校验 JSON，支持一键粘贴剪贴板与本地草稿保存 |
 
 ## 本地命令（无需安装任何第三方 npm 依赖，Node.js >= 20）

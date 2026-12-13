@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 1,
+  "apiVersion": 1,
+  "id": "com.tao.calc-pad",
+  "name": "计算稿纸",
+  "version": "1.0.0",
+  "description": "多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出。",
+  "author": "Tao",
+  "category": "效率工具",
+  "homepage": "https://github.com/DongXiaojian/tao-plugins/tree/main/plugins/calc-pad",
+  "minHostVersion": "0.2.0",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "keywords": [
+    "calc",
+    "calculator",
+    "计算器",
+    "计算稿纸",
+    "草稿纸",
+    "算账",
+    "公式",
+    "求和"
+  ],
+  "permissions": ["storage", "clipboard.read", "clipboard.write"],
+  "permissionReasons": {
+    "clipboard.read": "支持快捷键批量粘贴剪贴板中的多行算式或账目",
+    "clipboard.write": "一键复制单行计算结果或整张稿纸纯文本清单"
+  },
+  "ui": {
+    "height": 560
+  }
+}
