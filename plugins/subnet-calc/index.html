@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>子网掩码计算器</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="subnet-app" class="subnet-app" data-ui-theme="classic-blue">
+      <div class="app-scroller">
+        <!-- 顶部快捷操作栏 -->
+        <header class="quick-bar">
+          <div class="cidr-presets" id="cidr-presets">
+            <span class="preset-label">常用掩码位:</span>
+            <button class="cidr-chip" type="button" data-cidr="8">/8</button>
+            <button class="cidr-chip" type="button" data-cidr="16">/16</button>
+            <button class="cidr-chip" type="button" data-cidr="20">/20</button>
+            <button class="cidr-chip" type="button" data-cidr="22">/22</button>
+            <button class="cidr-chip is-active" type="button" data-cidr="24">
+              /24
+            </button>
+            <button class="cidr-chip" type="button" data-cidr="26">/26</button>
+            <button class="cidr-chip" type="button" data-cidr="27">/27</button>
+            <button class="cidr-chip" type="button" data-cidr="28">/28</button>
+            <button class="cidr-chip" type="button" data-cidr="30">/30</button>
+            <button class="cidr-chip" type="button" data-cidr="32">/32</button>
+          </div>
+          <div class="quick-actions">
+            <button
+              id="btn-paste-cidr"
+              class="sn-btn sn-btn-sm"
+              type="button"
+              title="从剪贴板识别 IP 或 IP/CIDR (⌘⇧V)"
+            >
+              粘贴 IP/CIDR
+            </button>
+            <button
+              id="btn-copy-all"
+              class="sn-btn sn-btn-sm"
+              type="button"
+              title="一键复制当前子网完整规划报告"
+            >
+              复制完整报告
+            </button>
+            <button
+              id="btn-toggle-theme"
+              class="sn-btn sn-btn-sm"
+              type="button"
+              title="切换经典蓝白 / Tao 毛玻璃外观"
+            >
+              切换毛玻璃
+            </button>
+          </div>
+        </header>
+
+        <!-- ==================== 卡片 1：网络和 IP 地址计算器 ==================== -->
+        <section class="calc-card">
+          <div class="card-header">
+            <h2 class="card-title">网络和IP地址计算器</h2>
+            <span id="ip-scope-badge" class="ip-type-badge"
+              >C类私网 (RFC 1918)</span
+            >
+          </div>
+
+          <div class="card-input-bar">
+            <span class="field-label">输入IP</span>
+            <div class="octet-group" id="ip-input-group">
+              <input
+                class="sn-input ip-octet"
+                type="text"
+                inputmode="numeric"
+                maxlength="24"
+                value="192"
+                data-idx="0"
+              />
+              <span class="dot-sep">.</span>
+              <input
+                class="sn-input ip-octet"
+                type="text"
+                inputmode="numeric"
+                maxlength="3"
+                value="168"
+                data-idx="1"
+              />
+              <span class="dot-sep">.</span>
+              <input
+                class="sn-input ip-octet"
+                type="text"
+                inputmode="numeric"
+                maxlength="3"
+                value="0"
+                data-idx="2"
+              />
+              <span class="dot-sep">.</span>
+              <input
+                class="sn-input ip-octet"
+                type="text"
+                inputmode="numeric"
+                maxlength="3"
+                value="1"
+                data-idx="3"
+              />
+            </div>
+
+            <span class="field-label" style="margin-left: 6px">掩码位</span>
+            <input
+              id="net-bits-input"
+              class="sn-input"
+              type="text"
+              inputmode="numeric"
+              maxlength="2"
+              value="24"
+            />
+
+            <button
+              id="btn-net-calc"
+              class="sn-btn sn-btn-primary"
+              type="button"
+            >
+              计算
+            </button>
+            <button id="btn-net-clear" class="sn-btn" type="button">
+              清空
+            </button>
+            <span id="net-error" class="error-msg"></span>
+          </div>
+
+          <div class="card-output-body">
+            <!-- 可用IP -->
+            <div class="output-row">
+              <span class="row-label">可用IP</span>
+              <input
+                id="out-usable"
+                class="sn-input is-wide"
+                type="text"
+                readonly
+              />
+              <span id="out-summary-meta" class="row-meta"></span>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                data-copy-target="cidr"
+              >
+                复制 CIDR
+              </button>
+            </div>
+
+            <!-- 掩码 -->
+            <div class="output-row" data-row-ip="mask">
+              <span class="row-label">掩码</span>
+              <div class="octet-group">
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+              </div>
+              <span id="out-wildcard-meta" class="row-meta"></span>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                data-copy-row="mask"
+              >
+                复制
+              </button>
+            </div>
+
+            <!-- 网络 -->
+            <div class="output-row" data-row-ip="network">
+              <span class="row-label">网络</span>
+              <div class="octet-group">
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+              </div>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                data-copy-row="network"
+              >
+                复制
+              </button>
+            </div>
+
+            <!-- 第一可用 -->
+            <div class="output-row" data-row-ip="first">
+              <span class="row-label">第一可用</span>
+              <div class="octet-group">
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+              </div>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                data-copy-row="first"
+              >
+                复制
+              </button>
+            </div>
+
+            <!-- 最后可用 -->
+            <div class="output-row" data-row-ip="last">
+              <span class="row-label">最后可用</span>
+              <div class="octet-group">
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+              </div>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                data-copy-row="last"
+              >
+                复制
+              </button>
+            </div>
+
+            <!-- 广播 -->
+            <div class="output-row" data-row-ip="broadcast">
+              <span class="row-label">广播</span>
+              <div class="octet-group">
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+              </div>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                data-copy-row="broadcast"
+              >
+                复制
+              </button>
+            </div>
+
+            <!-- 32 位二进制网络位 vs 主机位可视化 -->
+            <div class="binary-bar">
+              <div id="binary-bits-view" class="binary-bits"></div>
+              <div class="binary-legend">
+                <span>
+                  <i
+                    class="legend-dot"
+                    style="background: var(--sn-bit-net-text)"
+                  ></i
+                  >网络位
+                </span>
+                <span>
+                  <i
+                    class="legend-dot"
+                    style="background: var(--sn-bit-host-text)"
+                  ></i
+                  >主机位
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-footer-note">
+            显示给定 IP 与掩码位对应的网络地址、广播地址及首个/最后可用主机地址。<br />
+            网络掩码“位格式”即 CIDR 格式（CIDR = 无类别域间路由，支持直接在首格粘贴如
+            <code>192.168.0.1/24</code>）。
+          </div>
+        </section>
+
+        <!-- ==================== 卡片 2：子网掩码转换器 ==================== -->
+        <section class="calc-card">
+          <div class="card-header">
+            <h2 class="card-title">
+              子网掩码转换器（位 ⇄ 点分十进制 / 十六进制）
+            </h2>
+          </div>
+
+          <div class="card-input-bar">
+            <span class="field-label">掩码位</span>
+            <input
+              id="conv-bits-input"
+              class="sn-input"
+              type="text"
+              inputmode="numeric"
+              maxlength="2"
+              value="24"
+            />
+            <button
+              id="btn-conv-calc"
+              class="sn-btn sn-btn-primary"
+              type="button"
+            >
+              计算
+            </button>
+            <button id="btn-conv-clear" class="sn-btn" type="button">
+              清空
+            </button>
+            <span class="row-meta"
+              >（也可直接修改下方 Dec 十进制掩码反向推算掩码位）</span
+            >
+            <span id="conv-error" class="error-msg"></span>
+          </div>
+
+          <div class="card-output-body">
+            <div class="output-row" id="conv-dec-row">
+              <span class="row-label">Dec 十进制</span>
+              <div class="octet-group">
+                <input
+                  class="sn-input conv-dec-octet"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="3"
+                  data-idx="0"
+                />
+                <span class="dot-sep">.</span>
+                <input
+                  class="sn-input conv-dec-octet"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="3"
+                  data-idx="1"
+                />
+                <span class="dot-sep">.</span>
+                <input
+                  class="sn-input conv-dec-octet"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="3"
+                  data-idx="2"
+                />
+                <span class="dot-sep">.</span>
+                <input
+                  class="sn-input conv-dec-octet"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="3"
+                  data-idx="3"
+                />
+              </div>
+              <button
+                id="btn-dec-to-bits"
+                class="sn-btn sn-btn-sm"
+                type="button"
+              >
+                反推掩码位
+              </button>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                id="btn-copy-conv-dec"
+              >
+                复制
+              </button>
+            </div>
+
+            <div class="output-row" id="conv-hex-row">
+              <span class="row-label">Hex 十六进制</span>
+              <div class="octet-group">
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+                <input class="sn-input" type="text" readonly />
+              </div>
+              <button
+                class="copy-inline-btn"
+                type="button"
+                id="btn-copy-conv-hex"
+              >
+                复制
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 卡片 3：子网容量规划 & IP 整数互转 ==================== -->
+        <section class="calc-card">
+          <div class="card-header">
+            <h2 class="card-title">子网容量规划 & IP 整数互转</h2>
+          </div>
+
+          <div class="utility-grid">
+            <div class="utility-box">
+              <div class="utility-box-title">按所需主机数反推最佳掩码</div>
+              <div class="utility-line">
+                <span>需容纳可用 IP：</span>
+                <input
+                  id="host-need-input"
+                  class="sn-input is-wide"
+                  type="text"
+                  inputmode="numeric"
+                  value="50"
+                />
+                <button
+                  id="btn-apply-host-mask"
+                  class="sn-btn sn-btn-sm"
+                  type="button"
+                >
+                  填入主计算器
+                </button>
+              </div>
+              <div id="host-plan-result" class="row-meta"></div>
+            </div>
+
+            <div class="utility-box">
+              <div class="utility-box-title">
+                当前 IP 进制表示（点击数值直接复制）
+              </div>
+              <div class="utility-line">
+                <span class="row-meta">Hex 十六进制：</span>
+                <span id="ip-hex-val" class="mono-val" title="点击复制"
+                  >0xC0A80001</span
+                >
+              </div>
+              <div class="utility-line">
+                <span class="row-meta">Int32 无符号整数：</span>
+                <span id="ip-int-val" class="mono-val" title="点击复制"
+                  >3232235521</span
+                >
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
