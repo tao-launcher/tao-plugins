@@ -7,7 +7,7 @@
   "description": "多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出。",
   "author": "Tao",
   "category": "效率工具",
-  "homepage": "https://github.com/DongXiaojian/tao-plugins/tree/main/plugins/calc-pad",
+  "homepage": "https://github.com/DongXiaojian/tao-plugins/tree/master/plugins/calc-pad",
   "minHostVersion": "0.2.0",
   "entry": "index.html",
   "icon": "icon.svg",

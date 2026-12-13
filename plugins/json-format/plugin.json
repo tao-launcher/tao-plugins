@@ -7,7 +7,7 @@
   "description": "格式化、压缩与校验 JSON，支持一键粘贴剪贴板与本地草稿保存。",
   "author": "Tao",
   "category": "开发工具",
-  "homepage": "https://github.com/DongXiaojian/tao-plugins/tree/main/plugins/json-format",
+  "homepage": "https://github.com/DongXiaojian/tao-plugins/tree/master/plugins/json-format",
   "minHostVersion": "0.2.0",
   "entry": "index.html",
   "icon": "icon.svg",
