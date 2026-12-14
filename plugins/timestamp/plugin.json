@@ -1,0 +1,36 @@
+{
+  "manifestVersion": 1,
+  "apiVersion": 1,
+  "id": "com.tao.timestamp",
+  "name": "时间戳转换",
+  "version": "1.0.0",
+  "description": "多精度 Unix 时间戳（秒/毫秒/微秒/纳秒）与多时区日期时间双向智能转换工具，支持日志批量可读化与时间间隔推算。",
+  "author": "Tao",
+  "category": "开发工具",
+  "homepage": "https://github.com/DongXiaojian/tao-plugins/tree/master/plugins/timestamp",
+  "minHostVersion": "0.2.0",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "keywords": [
+    "timestamp",
+    "time",
+    "unix",
+    "epoch",
+    "date",
+    "utc",
+    "iso",
+    "时间戳",
+    "时间",
+    "毫秒",
+    "日期",
+    "时区"
+  ],
+  "permissions": ["storage", "clipboard.read", "clipboard.write"],
+  "permissionReasons": {
+    "clipboard.read": "一键读取剪贴板中的时间戳、日期或日志文本",
+    "clipboard.write": "一键复制各精度时间戳、格式化日期或批量转换结果"
+  },
+  "ui": {
+    "height": 580
+  }
+}

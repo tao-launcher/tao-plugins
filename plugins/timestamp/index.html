@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>时间戳转换</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="ts-workspace">
+      <!-- 1. 顶部实时时钟看板（按秒平稳刷新，无毫秒闪烁） -->
+      <header class="live-banner">
+        <div class="live-items">
+          <div
+            class="live-chip"
+            id="live-copy-sec"
+            title="点击复制当前秒级时间戳"
+          >
+            <span class="live-label">当前秒(s)</span>
+            <span class="live-val" id="live-sec">—</span>
+          </div>
+          <div
+            class="live-chip"
+            id="live-copy-dt"
+            title="点击复制当前日期时间"
+          >
+            <span class="live-label">当前时间</span>
+            <span class="live-val" id="live-dt">—</span>
+          </div>
+        </div>
+        <div class="live-controls">
+          <button
+            id="btn-live-toggle"
+            class="tao-btn tao-btn-xs"
+            type="button"
+          >
+            暂停跳动
+          </button>
+          <button
+            id="btn-live-use"
+            class="tao-btn tao-btn-primary tao-btn-xs"
+            type="button"
+          >
+            填入下方
+          </button>
+        </div>
+      </header>
+
+      <!-- 2. 二级标签与基准时区切换 -->
+      <div class="nav-row">
+        <nav class="tab-bar" id="ts-tabs">
+          <button class="tab-btn is-active" type="button" data-view="single">
+            时间戳双向转换
+          </button>
+          <button class="tab-btn" type="button" data-view="batch">
+            日志批量转换 & 时间差计算
+          </button>
+        </nav>
+
+        <div class="tz-bar">
+          <span>基准时区:</span>
+          <select id="tz-select" class="ts-select">
+            <option value="Asia/Shanghai">🇨🇳 北京 / 上海 (UTC+8)</option>
+            <option value="UTC">🌐 UTC 标准时间 (UTC+0)</option>
+            <option value="Asia/Tokyo">🇯🇵 东京 (UTC+9)</option>
+            <option value="Asia/Singapore">🇸🇬 新加坡 (UTC+8)</option>
+            <option value="Europe/London">🇬🇧 伦敦 (GMT / BST)</option>
+            <option value="Europe/Berlin">🇩🇪 柏林 / 巴黎 (CET)</option>
+            <option value="America/New_York">🇺🇸 美东纽约 (EST / EDT)</option>
+            <option value="America/Los_Angeles">
+              🇺🇸 美西硅谷 (PST / PDT)
+            </option>
+          </select>
+        </div>
+      </div>
+
+      <!-- ==================== 视图 1：时间戳双向全能转换 ==================== -->
+      <section class="view-panel is-active" data-panel="single">
+        <div class="dual-grid">
+          <!-- 左栏：智能万能输入 + 分段日期微调 -->
+          <div class="ts-card">
+            <div class="card-head">
+              <span class="card-title"
+                >智能输入 (自动识别 s / ms / μs / ns / 日期)</span
+              >
+              <div class="live-controls">
+                <button
+                  id="btn-paste-omni"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  粘贴
+                </button>
+                <button
+                  id="btn-now-omni"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  当前
+                </button>
+                <button
+                  id="btn-clear-omni"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <div class="card-scroller">
+              <div>
+                <input
+                  id="omni-input"
+                  class="omni-input"
+                  type="text"
+                  spellcheck="false"
+                  placeholder="输入任意时间戳或日期，如 1797216804 / 2026-12-14 10:53:24…"
+                />
+              </div>
+
+              <!-- 分段日期时间微调 -->
+              <div>
+                <div class="section-label">
+                  分段日期时间精确微调（修改任意项实时换算时间戳）
+                </div>
+                <div class="parts-grid">
+                  <label class="part-field">
+                    <input
+                      id="pt-year"
+                      class="part-input"
+                      type="number"
+                      min="1900"
+                      max="9999"
+                    />
+                    <span>年</span>
+                  </label>
+                  <label class="part-field">
+                    <input
+                      id="pt-month"
+                      class="part-input"
+                      type="number"
+                      min="1"
+                      max="12"
+                    />
+                    <span>月</span>
+                  </label>
+                  <label class="part-field">
+                    <input
+                      id="pt-day"
+                      class="part-input"
+                      type="number"
+                      min="1"
+                      max="31"
+                    />
+                    <span>日</span>
+                  </label>
+                  <label class="part-field">
+                    <input
+                      id="pt-hour"
+                      class="part-input"
+                      type="number"
+                      min="0"
+                      max="23"
+                    />
+                    <span>时</span>
+                  </label>
+                  <label class="part-field">
+                    <input
+                      id="pt-min"
+                      class="part-input"
+                      type="number"
+                      min="0"
+                      max="59"
+                    />
+                    <span>分</span>
+                  </label>
+                  <label class="part-field">
+                    <input
+                      id="pt-sec"
+                      class="part-input"
+                      type="number"
+                      min="0"
+                      max="59"
+                    />
+                    <span>秒</span>
+                  </label>
+                  <label class="part-field">
+                    <input
+                      id="pt-ms"
+                      class="part-input"
+                      type="number"
+                      min="0"
+                      max="999"
+                    />
+                    <span>毫秒</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右栏：全格式输出与全球时区对照 -->
+          <div class="ts-card">
+            <div class="card-head">
+              <span class="card-title">转换结果（单击任意行直接复制）</span>
+              <span id="detect-type-badge" class="detect-badge">已识别</span>
+            </div>
+
+            <div class="card-scroller">
+              <div class="cal-meta-bar">
+                <span id="rel-time-text" class="rel-highlight">—</span>
+                <span id="cal-detail-text">—</span>
+              </div>
+
+              <div class="formats-list" id="formats-list"></div>
+
+              <div>
+                <div class="section-label">
+                  全球核心时区同屏对照（自动适配夏令时 DST）
+                </div>
+                <div class="world-grid" id="world-grid"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 2：日志批量转换 & 时间差计算 ==================== -->
+      <section class="view-panel" data-panel="batch">
+        <div class="dual-grid">
+          <!-- 左栏：日志多行时间戳批量可读化 -->
+          <div class="ts-card">
+            <div class="card-head">
+              <span class="card-title">日志 / 多行时间戳批量可读化</span>
+              <div class="live-controls">
+                <select
+                  id="batch-mode"
+                  class="ts-select"
+                  style="height: 24px; font-size: 11px"
+                >
+                  <option value="annotate">保留原值并附注日期</option>
+                  <option value="replace">直接替换为可读日期</option>
+                </select>
+                <button
+                  id="btn-batch-paste"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  粘贴
+                </button>
+                <button
+                  id="btn-batch-sample"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  示例
+                </button>
+                <button
+                  id="btn-batch-copy"
+                  class="tao-btn tao-btn-primary tao-btn-xs"
+                  type="button"
+                >
+                  复制结果
+                </button>
+              </div>
+            </div>
+
+            <div class="batch-pane-body">
+              <textarea
+                id="batch-input"
+                class="batch-textarea"
+                spellcheck="false"
+                placeholder="粘贴多行时间戳，或混有 10位/13位时间戳的 JSON / 服务器日志…"
+              ></textarea>
+              <textarea
+                id="batch-output"
+                class="batch-textarea"
+                readonly
+                spellcheck="false"
+                placeholder="转换后的可读文本将实时显示在此处…"
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- 右栏：时间间隔 & 日期加减推算 -->
+          <div class="ts-card">
+            <div class="card-head">
+              <span class="card-title">时间间隔差值 & 日期加减推算</span>
+            </div>
+
+            <div class="card-scroller">
+              <!-- 工具 A：两个时间差值 -->
+              <div class="diff-box">
+                <div class="section-label" style="margin: 0">
+                  计算两个时间 / 时间戳之间的精确间隔
+                </div>
+                <div class="inline-row">
+                  <input
+                    id="diff-a"
+                    class="sm-input"
+                    type="text"
+                    placeholder="起始时间或时间戳 A"
+                  />
+                  <button
+                    class="tao-btn tao-btn-xs"
+                    type="button"
+                    data-fill-now="diff-a"
+                  >
+                    当前
+                  </button>
+                </div>
+                <div class="inline-row">
+                  <input
+                    id="diff-b"
+                    class="sm-input"
+                    type="text"
+                    placeholder="结束时间或时间戳 B"
+                  />
+                  <button
+                    class="tao-btn tao-btn-xs"
+                    type="button"
+                    data-fill-now="diff-b"
+                  >
+                    当前
+                  </button>
+                </div>
+                <div id="diff-output" class="diff-result-card"></div>
+              </div>
+
+              <!-- 工具 B：日期加减推算 -->
+              <div class="diff-box">
+                <div class="section-label" style="margin: 0">
+                  基准时间加减推算
+                </div>
+                <div class="inline-row">
+                  <input
+                    id="calc-base"
+                    class="sm-input"
+                    type="text"
+                    placeholder="基准时间或时间戳"
+                  />
+                  <button
+                    class="tao-btn tao-btn-xs"
+                    type="button"
+                    data-fill-now="calc-base"
+                  >
+                    当前
+                  </button>
+                </div>
+                <div class="inline-row">
+                  <select id="calc-op" class="ts-select">
+                    <option value="1">+ 往后加</option>
+                    <option value="-1">- 往前减</option>
+                  </select>
+                  <input
+                    id="calc-amount"
+                    class="sm-input"
+                    type="number"
+                    value="7"
+                    style="max-width: 86px"
+                  />
+                  <select id="calc-unit" class="ts-select">
+                    <option value="86400000">天 (Days)</option>
+                    <option value="3600000">小时 (Hours)</option>
+                    <option value="60000">分钟 (Minutes)</option>
+                    <option value="1000">秒 (Seconds)</option>
+                    <option value="604800000">周 (Weeks)</option>
+                  </select>
+                </div>
+                <div id="calc-output" class="diff-result-card"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

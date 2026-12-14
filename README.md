@@ -11,6 +11,7 @@ tao-plugins/
 │   ├── codec/                 # 编码与哈希插件
 │   ├── currency/              # 汇率换算插件
 │   ├── subnet-calc/           # 子网掩码计算器插件
+│   ├── timestamp/             # 时间戳转换插件
 │   ├── translate/             # 词典与翻译插件
 │   └── json-format/           # JSON 格式化插件（首个官方插件）
 │       ├── plugin.json        # Tao v1 插件清单
@@ -40,6 +41,7 @@ tao-plugins/
 | 汇率换算 | `com.tao.currency` | `1.0.0` | `storage`, `clipboard.write`, `network` | 多币种实时联动汇率换算与牌价速查，支持框内算式、近 30 日汇率走势图、全球 38+ 货币搜索与离线缓存 |
 | JSON 格式化 | `com.tao.json-format` | `1.1.0` | `storage`, `clipboard.read`, `clipboard.write` | 格式化、压缩与校验 JSON，支持一键粘贴剪贴板与本地草稿保存 |
 | 子网掩码计算器 | `com.tao.subnet-calc` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | IPv4 子网掩码与 CIDR 计算器，支持可用网段/广播地址计算、掩码十进制/十六进制双向转换与主机容量规划 |
+| 时间戳转换 | `com.tao.timestamp` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 多精度 Unix 时间戳（s/ms/μs/ns）与多时区日期时间双向转换，支持日志批量可读化与时间间隔推算 |
 | 词典与翻译 | `com.tao.translate` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write`, `network` | 左右双栏智能词典与长文翻译，单词带英美音标、真人发音与词性释义，支持多语种自动识别朗读与多引擎配置 |
 
 ## 本地命令（无需安装任何第三方 npm 依赖，Node.js >= 20）
