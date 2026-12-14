@@ -1,6 +1,6 @@
 {
   "name": "tao-plugins",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Official plugin registry & packages for Tao Launcher",
   "license": "Apache-2.0",
