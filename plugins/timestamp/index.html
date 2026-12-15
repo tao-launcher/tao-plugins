@@ -82,9 +82,7 @@
           <!-- 左栏：智能万能输入 + 分段日期微调 -->
           <div class="ts-card">
             <div class="card-head">
-              <span class="card-title"
-                >智能输入 (自动识别 s / ms / μs / ns / 日期)</span
-              >
+              <label class="card-title" for="omni-input">智能输入</label>
               <div class="live-controls">
                 <button
                   id="btn-paste-omni"
@@ -117,14 +115,18 @@
                   class="omni-input"
                   type="text"
                   spellcheck="false"
-                  placeholder="输入任意时间戳或日期，如 1797216804 / 2026-12-14 10:53:24…"
+                  aria-describedby="omni-hint"
+                  placeholder="如 1797216804 或 2026-12-14 10:53:24"
                 />
+                <p id="omni-hint" class="input-hint">
+                  自动识别时间戳（s / ms / μs / ns）和日期时间
+                </p>
               </div>
 
               <!-- 分段日期时间微调 -->
               <div>
                 <div class="section-label">
-                  分段日期时间精确微调（修改任意项实时换算时间戳）
+                  调整日期和时间，实时换算时间戳
                 </div>
                 <div class="parts-grid">
                   <label class="part-field">
@@ -205,7 +207,7 @@
           <!-- 右栏：全格式输出与全球时区对照 -->
           <div class="ts-card">
             <div class="card-head">
-              <span class="card-title">转换结果（单击任意行直接复制）</span>
+              <span class="card-title">转换结果 <small>点击任意行复制</small></span>
               <span id="detect-type-badge" class="detect-badge">已识别</span>
             </div>
 
@@ -234,16 +236,8 @@
           <!-- 左栏：日志多行时间戳批量可读化 -->
           <div class="ts-card">
             <div class="card-head">
-              <span class="card-title">日志 / 多行时间戳批量可读化</span>
+              <label class="card-title" for="batch-input">日志批量转换</label>
               <div class="live-controls">
-                <select
-                  id="batch-mode"
-                  class="ts-select"
-                  style="height: 24px; font-size: 11px"
-                >
-                  <option value="annotate">保留原值并附注日期</option>
-                  <option value="replace">直接替换为可读日期</option>
-                </select>
                 <button
                   id="btn-batch-paste"
                   class="tao-btn tao-btn-xs"
@@ -275,10 +269,18 @@
                 spellcheck="false"
                 placeholder="粘贴多行时间戳，或混有 10位/13位时间戳的 JSON / 服务器日志…"
               ></textarea>
+              <label class="batch-mode">
+                转换方式
+                <select id="batch-mode" class="ts-select">
+                  <option value="annotate">保留原值并附注日期</option>
+                  <option value="replace">直接替换为可读日期</option>
+                </select>
+              </label>
               <textarea
                 id="batch-output"
                 class="batch-textarea"
                 readonly
+                aria-label="批量转换结果"
                 spellcheck="false"
                 placeholder="转换后的可读文本将实时显示在此处…"
               ></textarea>
@@ -360,7 +362,6 @@
                     class="sm-input"
                     type="number"
                     value="7"
-                    style="max-width: 86px"
                   />
                   <select id="calc-unit" class="ts-select">
                     <option value="86400000">天 (Days)</option>

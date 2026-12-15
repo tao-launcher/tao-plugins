@@ -206,7 +206,7 @@ function renderRightOutputs(epochMs, subNs, kindLabel) {
       val: formatInZone(epochMs, currentTz, { withMs: true }),
     },
     {
-      name: "ISO 8601 (当前时区)",
+      name: "ISO 8601 (基准)",
       val: formatInZone(epochMs, currentTz, { withMs: true, iso: true }),
     },
     { name: "ISO 8601 (UTC)", val: new Date(epochMs).toISOString() },
@@ -220,7 +220,6 @@ function renderRightOutputs(epochMs, subNs, kindLabel) {
     item.innerHTML = `
       <span class="fmt-name">${r.name}</span>
       <span class="fmt-val">${r.val}</span>
-      <span class="fmt-copy-tag">复制</span>
     `;
     item.addEventListener("click", () => copyText(r.val, `已复制 ${r.val}`));
     formatsListEl.appendChild(item);
