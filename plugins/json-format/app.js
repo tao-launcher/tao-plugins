@@ -8,292 +8,251 @@ import {
 } from "./json-core.js";
 
 const DRAFT_KEY = "draft";
+const MIN_HEIGHT = 320;
+const MAX_HEIGHT = 640;
+const HOST_HEADER_HEIGHT = 50;
 
-const inputEl = document.getElementById("input");
-const outputEl = document.getElementById("output");
+const editor = document.getElementById("input");
 const statusEl = document.getElementById("status");
-const inputMetaEl = document.getElementById("input-meta");
-const outputMetaEl = document.getElementById("output-meta");
-const applyInputBtn = document.getElementById("btn-apply-input");
+const metaEl = document.getElementById("input-meta");
+const undoBtn = document.getElementById("btn-undo");
+const redoBtn = document.getElementById("btn-redo");
 
-const modeButtons = {
-  pretty: document.getElementById("btn-format"),
-  minify: document.getElementById("btn-minify"),
-  unescape: document.getElementById("btn-unescape"),
-  escape: document.getElementById("btn-escape"),
-};
-
-let currentMode = "pretty";
-let lastValidOutput = "";
-let chainText = null;
-let chainLayers = 0;
+let hostReady = false;
+let edited = false;
+let replacing = false;
 let saveTimer;
-
-function formatByteLength(text) {
-  const bytes = new TextEncoder().encode(text).byteLength;
-  if (bytes < 1024) return `${bytes} B`;
-  return `${(bytes / 1024).toFixed(1)} KB`;
-}
+let resizeTimer;
+let requestedHeight;
 
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
+  statusEl.title = text;
   statusEl.classList.toggle("is-error", isError);
 }
 
-function setActiveModeButton(mode) {
-  for (const [key, btn] of Object.entries(modeButtons)) {
-    btn.classList.toggle("tao-btn-primary", key === mode);
-    btn.setAttribute("aria-pressed", String(key === mode));
-  }
-}
-
-function syncApplyButton() {
-  if (!applyInputBtn) return;
-  const hasDiff = Boolean(lastValidOutput) && lastValidOutput !== inputEl.value;
-  applyInputBtn.hidden = !hasDiff;
-}
-
-function renderOutput(text, metaLabel) {
-  lastValidOutput = text;
-  outputEl.textContent = text;
-  outputEl.classList.remove("is-error");
-  const lines = text.split("\n").length;
-  const suffix = metaLabel ? ` · ${metaLabel}` : "";
-  outputMetaEl.textContent = `${lines} 行 · ${formatByteLength(text)}${suffix}`;
-  syncApplyButton();
-}
-
-function renderFormatProblem(error, escaped) {
-  lastValidOutput = "";
-  outputEl.textContent = escaped
-    ? "检测到已转义的 JSON。点击「去除转义」可逐层还原。"
-    : error.message;
-  outputEl.classList.toggle("is-error", !escaped);
-  outputMetaEl.textContent = escaped ? "已转义" : "语法错误";
-  setStatus(escaped ? "请先点击「去除转义」" : "JSON 语法无效", !escaped);
-  syncApplyButton();
-}
-
-function scheduleDraftSave(raw) {
+function scheduleDraftSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    if (!raw.trim()) {
-      void tao.storage.remove(DRAFT_KEY).catch(() => {});
-    } else {
-      void tao.storage.set(DRAFT_KEY, raw).catch(() => {});
-    }
+    const text = editor.value;
+    const request = text
+      ? tao.storage.set(DRAFT_KEY, text)
+      : tao.storage.remove(DRAFT_KEY);
+    void request.catch(() => setStatus("草稿保存失败", true));
   }, 180);
 }
 
-function hasMoreEscapeLayers(text, parsed) {
-  if (isStructuredJson(parsed)) return false;
-  if (parsed.ok && typeof parsed.value === "string") return true;
-  return unescapeOnce(text).changed;
+function fitHeight() {
+  // Tao sizes the entire panel, while the iframe excludes its title bar.
+  const frameHeight = HOST_HEADER_HEIGHT + window.innerHeight - editor.clientHeight;
+  const scrollTop = editor.scrollTop;
+  editor.classList.add("measuring");
+  const content = editor.scrollHeight;
+  editor.classList.remove("measuring");
+  editor.scrollTop = scrollTop;
+
+  // Allow for subpixel rounding of line heights and borders.
+  const target = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, frameHeight + content + 2));
+  if (target === requestedHeight) return;
+  requestedHeight = target;
+  void tao.ui.setHeight(target).catch(() => {
+    if (requestedHeight === target) requestedHeight = undefined;
+  });
 }
 
-function canUnescapeToValidJson(text, maxDepth = 5) {
-  let cursor = text;
-  for (let depth = 0; depth < maxDepth; depth++) {
-    const step = unescapeOnce(cursor);
+function scheduleResize() {
+  if (!hostReady) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(fitHeight, 80);
+}
+
+function canUnescapeToJson(text) {
+  for (let depth = 0; depth < 5; depth++) {
+    const step = unescapeOnce(text);
     if (!step.changed) return false;
     if (tryParseJson(step.text).ok) return true;
-    cursor = step.text;
+    text = step.text;
   }
   return false;
 }
 
-function getDefaultMetaLabel(mode) {
-  switch (mode) {
-    case "minify":
-      return "单行压缩";
-    case "unescape":
-      return "去除转义";
-    case "escape":
-      return "增加转义";
-    default:
-      return "2 空格缩进";
+function showValidation(text, parsed = tryParseJson(text)) {
+  if (!text.trim()) {
+    setStatus("等待输入");
+  } else if (parsed.ok) {
+    const wrapped =
+      typeof parsed.value === "string" &&
+      isStructuredJson(tryParseJson(parsed.value));
+    setStatus(wrapped ? "可点击「去除转义」查看 JSON" : "JSON 有效");
+  } else if (canUnescapeToJson(text)) {
+    setStatus("检测到已转义的 JSON，请先点击「去除转义」");
+  } else {
+    setStatus(`JSON 语法无效 · ${parsed.error.message}`, true);
   }
 }
 
-function resetEmptyState(mode, persist) {
-  lastValidOutput = "";
-  chainText = null;
-  chainLayers = 0;
-  outputEl.textContent = "";
-  outputEl.classList.remove("is-error");
-  outputMetaEl.textContent = getDefaultMetaLabel(mode);
-  setStatus("等待输入");
-  syncApplyButton();
-  if (persist) scheduleDraftSave("");
+function syncHistory() {
+  undoBtn.disabled = !document.queryCommandEnabled?.("undo");
+  redoBtn.disabled = !document.queryCommandEnabled?.("redo");
 }
 
-function runFormatMode(raw, mode) {
-  // Keep any decoded JSON value, including a string, available for formatting.
-  if (chainText === raw) chainText = null;
-  let parsed = tryParseJson(chainText ?? raw);
-  if (!parsed.ok && chainText !== null) {
-    chainText = null;
-    parsed = tryParseJson(raw);
+function refresh(message) {
+  const text = editor.value;
+  const lines = text ? text.split("\n").length : 0;
+  const bytes = new TextEncoder().encode(text).byteLength;
+  const size = bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+  metaEl.textContent = `${lines} 行 · ${size}`;
+  if (message) setStatus(message);
+  else showValidation(text);
+  requestAnimationFrame(syncHistory);
+  scheduleResize();
+}
+
+function onEdit(message) {
+  edited = true;
+  refresh(message);
+  if (hostReady) scheduleDraftSave();
+}
+
+function replaceText(text, message) {
+  editor.focus();
+  const next = text.replace(/\r\n?/g, "\n");
+  if (next === editor.value) {
+    refresh(message);
+    return;
   }
+
+  // Keep a whole transformation in the textarea's native undo history.
+  editor.select();
+  replacing = true;
+  try {
+    document.execCommand?.(next ? "insertText" : "delete", false, next);
+  } catch {
+    // A webview can reject editing commands. Still apply the requested text.
+    editor.value = next;
+  } finally {
+    replacing = false;
+  }
+  if (editor.value !== next) editor.value = next;
+  editor.setSelectionRange(0, 0);
+  editor.scrollTop = 0;
+  onEdit(message);
+}
+
+function transform(action) {
+  const text = editor.value;
+  if (!text) {
+    editor.focus();
+    return;
+  }
+
+  if (action === "escape") {
+    const next = escapeOnce(text);
+    replaceText(next, next === text ? "无需增加转义" : "已增加 1 层转义");
+    return;
+  }
+  if (action === "unescape") {
+    const result = unescapeOnce(text);
+    if (!result.changed) {
+      setStatus("没有可去除的转义");
+      return;
+    }
+    const more =
+      !isStructuredJson(tryParseJson(result.text)) &&
+      unescapeOnce(result.text).changed;
+    const hint = more ? "已去除 1 层转义，可继续去除" : "已去除 1 层转义";
+    replaceText(result.text, hint);
+    return;
+  }
+
+  const parsed = tryParseJson(text);
   if (!parsed.ok) {
-    renderFormatProblem(parsed.error, canUnescapeToValidJson(raw));
+    showValidation(text, parsed);
+    editor.focus();
     return;
   }
-
-  const formatted = formatValidJson(chainText ?? raw, mode === "pretty");
-  renderOutput(formatted, chainText === null ? "" : "已去转义");
-  if (
-    typeof parsed.value === "string" &&
-    isStructuredJson(tryParseJson(parsed.value))
-  ) {
-    setStatus("可点击「去除转义」查看 JSON");
-  } else {
-    setStatus(mode === "minify" ? "已压缩" : "已格式化");
-  }
-}
-
-function runEscapeAction(source) {
-  chainText = escapeOnce(source, chainLayers === 0);
-  if (chainText === source) {
-    renderOutput(source);
-    setStatus("无需增加转义");
-    return;
-  }
-  chainLayers++;
-  renderOutput(chainText, `转义 ${chainLayers} 层`);
-  setStatus(`已增加 ${chainLayers} 层转义`);
-}
-
-function runUnescapeAction(source) {
-  const result = unescapeOnce(source);
-  chainText = result.text;
-  const parsed = tryParseJson(chainText);
-  const moreLayers = result.changed && hasMoreEscapeLayers(chainText, parsed);
-  const label = moreLayers ? "仍含转义" : parsed.ok ? "有效 JSON" : "纯文本";
-  renderOutput(chainText, label);
-
-  if (!result.changed) {
-    setStatus("没有可去除的转义");
-    return;
-  }
-  chainLayers++;
-  const hint = moreLayers ? "，可继续去除" : "";
-  setStatus(`已去除 ${chainLayers} 层转义${hint}`);
-}
-
-function transform(mode, persist = true) {
-  if (currentMode !== mode) chainLayers = 0;
-  currentMode = mode;
-  setActiveModeButton(mode);
-
-  const raw = inputEl.value;
-  inputMetaEl.textContent = formatByteLength(raw);
-  if (!raw || ((mode === "pretty" || mode === "minify") && !raw.trim())) {
-    resetEmptyState(mode, persist);
-    return;
-  }
-  if (persist) scheduleDraftSave(raw);
-
-  if (mode === "escape") {
-    runEscapeAction(chainText ?? raw);
-  } else if (mode === "unescape") {
-    runUnescapeAction(chainText ?? raw);
-  } else {
-    runFormatMode(raw, mode);
-  }
-}
-
-function handleInputChanged(mode = currentMode, persist = true) {
-  chainText = null;
-  chainLayers = 0;
-  transform(mode, persist);
-}
-
-function applyOutputToInput() {
-  if (!lastValidOutput) return;
-  inputEl.value = lastValidOutput;
-  if (isStructuredJson(tryParseJson(lastValidOutput))) {
-    handleInputChanged("pretty");
-  } else {
-    // Applying a result must not silently add or remove another layer.
-    chainText = null;
-    chainLayers = 0;
-    inputMetaEl.textContent = formatByteLength(inputEl.value);
-    scheduleDraftSave(inputEl.value);
-    renderOutput(inputEl.value);
-    setStatus("已填入输入框");
-  }
-  inputEl.focus();
+  const pretty = action === "format";
+  replaceText(formatValidJson(text, pretty), pretty ? "已格式化" : "已压缩");
 }
 
 async function pasteFromClipboard() {
   try {
     const clip = await tao.clipboard.readText();
-    if (!clip || !clip.trim()) {
+    if (!clip) {
       await tao.ui.toast("剪贴板中没有可用文本");
       return;
     }
-    inputEl.value = clip;
-    handleInputChanged("pretty");
-    await tao.ui.toast("已从剪贴板导入");
+    replaceText(clip);
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : String(error), true);
+    setStatus(error.message, true);
   }
 }
 
-async function copyResult() {
-  if (!lastValidOutput) {
-    await tao.ui.toast("当前没有可复制的结果");
-    return;
-  }
+async function copyText() {
   try {
-    await tao.clipboard.writeText(lastValidOutput);
+    if (!editor.value) {
+      await tao.ui.toast("当前没有可复制的内容");
+      return;
+    }
+    await tao.clipboard.writeText(editor.value);
     await tao.ui.toast("已复制到剪贴板");
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : String(error), true);
+    setStatus(error.message, true);
   }
 }
 
-function clearAll() {
-  inputEl.value = "";
-  handleInputChanged("pretty");
-  inputEl.focus();
+function editHistory(command) {
+  editor.focus();
+  document.execCommand(command);
+  syncHistory();
 }
 
-for (const [mode, button] of Object.entries(modeButtons)) {
-  button.addEventListener("click", () => transform(mode));
+for (const action of ["format", "minify", "unescape", "escape"]) {
+  document
+    .getElementById(`btn-${action}`)
+    .addEventListener("click", () => transform(action));
 }
+undoBtn.addEventListener("click", () => editHistory("undo"));
+redoBtn.addEventListener("click", () => editHistory("redo"));
+document.getElementById("btn-paste").addEventListener("click", pasteFromClipboard);
+document.getElementById("btn-copy").addEventListener("click", copyText);
+document.getElementById("btn-clear").addEventListener("click", () => replaceText(""));
 
-document
-  .getElementById("btn-paste")
-  .addEventListener("click", () => void pasteFromClipboard());
-document
-  .getElementById("btn-copy")
-  .addEventListener("click", () => void copyResult());
-document.getElementById("btn-clear").addEventListener("click", clearAll);
-applyInputBtn?.addEventListener("click", applyOutputToInput);
-
-inputEl.addEventListener("input", () => handleInputChanged());
+editor.addEventListener("input", () => {
+  if (!replacing) onEdit();
+});
 
 window.addEventListener("keydown", (event) => {
   if (event.isComposing || !(event.metaKey || event.ctrlKey)) return;
   if (event.key === "Enter") {
     event.preventDefault();
-    transform(event.shiftKey ? "minify" : "pretty");
+    transform(event.shiftKey ? "minify" : "format");
   } else if (event.code === "Backslash" || event.key === "\\") {
     event.preventDefault();
     if (!event.repeat) transform(event.shiftKey ? "unescape" : "escape");
   }
 });
 
-transform("pretty", false);
-inputEl.focus();
+// A height change from Tao must not trigger another height request.
+let width = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (width === window.innerWidth) return;
+  width = window.innerWidth;
+  scheduleResize();
+});
+
+if (document.hasFocus()) editor.focus();
+refresh();
 
 void (async () => {
   await tao.ready();
-  const saved = await tao.storage.get(DRAFT_KEY);
-  if (typeof saved === "string" && saved.trim()) {
-    inputEl.value = saved;
-    handleInputChanged("pretty", false);
+  const saved = await tao.storage.get(DRAFT_KEY).catch(() => null);
+  hostReady = true;
+  if (edited) {
+    scheduleDraftSave();
+  } else if (typeof saved === "string") {
+    editor.value = saved;
+    editor.setSelectionRange(0, 0);
   }
+  refresh();
 })();

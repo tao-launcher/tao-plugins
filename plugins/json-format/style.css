@@ -1,121 +1,89 @@
 .workspace {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   height: 100vh;
-  padding: 12px 14px 14px;
+  padding: 12px 14px 10px;
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.btn-group {
+.toolbar,
+.btn-group,
+.editor-info {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.toolbar,
+.editor-info {
+  justify-content: space-between;
+}
+
+.toolbar,
+.btn-group {
   flex-wrap: wrap;
 }
 
 .toolbar-sep {
   width: 1px;
   height: 14px;
-  margin: 0 2px;
+  margin: 0 4px;
   background: var(--tao-divider);
 }
 
-.status {
-  color: var(--tao-text-muted);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+.history-btn {
+  padding-inline: 7px;
 }
 
-.status.is-error {
-  color: var(--tao-danger-text);
+.history-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.panes {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
+.history-btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
-.pane {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pane-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 20px;
-  gap: 6px;
-  padding: 0 2px;
-  color: var(--tao-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.pane-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pane-meta {
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-.pane-link-btn {
-  white-space: nowrap;
-  padding: 1px 6px;
-  border: 0.5px solid var(--tao-border);
-  border-radius: 5px;
-  background: var(--tao-btn-bg);
-  color: var(--tao-text-secondary);
-  font: inherit;
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1.35;
-  cursor: default;
-  transition: background 100ms ease, color 100ms ease;
-}
-
-.pane-link-btn[hidden] {
-  display: none;
-}
-
-.pane-link-btn:hover {
-  background: var(--tao-btn-hover);
-  color: var(--tao-text-primary);
-}
-
-.pane-link-btn:active {
-  background: var(--tao-btn-active);
-}
-
-.editor,
-.viewer {
+.editor {
   flex: 1;
   min-height: 0;
   resize: none;
   overflow: auto;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
-.viewer.is-error {
-  border-color: var(--tao-danger-border);
-  background: var(--tao-danger-bg);
+/* Measure wrapped text independently of the current panel height. */
+.editor.measuring {
+  flex: none;
+  height: 0;
+  overflow: hidden;
+}
+
+.editor-info {
+  padding: 0 2px;
+  color: var(--tao-text-secondary);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+#status {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#status.is-error {
   color: var(--tao-danger-text);
+}
+
+#input-meta {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
