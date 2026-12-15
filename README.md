@@ -20,7 +20,9 @@ tao-plugins/
 │       ├── style.css
 │       ├── theme.css          # Tao 毛玻璃双主题 token
 │       ├── sdk.js             # Tao v1 零依赖官方 SDK
+│       ├── json-core.js       # JSON 排版与转义
 │       └── app.js
+├── tests/json-format.test.mjs # JSON 格式化插件回归测试
 ├── scripts/
 │   ├── lib/manifest.mjs       # 清单与资源安全校验
 │   ├── lib/zip.mjs            # 零依赖确定性 .tao (PKZIP 2.0) 打包器
@@ -39,14 +41,24 @@ tao-plugins/
 | 计算稿纸 | `com.tao.calc-pad` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出 |
 | 编码与哈希 | `com.tao.codec` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 集 Base64 双向编解码、MD5/SHA1/SHA256/SHA512/HMAC、UUID v4/v7 生成、URL/Unicode/Hex 与 JWT 解码于一体 |
 | 汇率换算 | `com.tao.currency` | `1.0.0` | `storage`, `clipboard.write`, `network` | 多币种实时联动汇率换算与牌价速查，支持框内算式、近 30 日汇率走势图、全球 38+ 货币搜索与离线缓存 |
-| JSON 格式化 | `com.tao.json-format` | `1.1.0` | `storage`, `clipboard.read`, `clipboard.write` | 格式化、压缩与校验 JSON，支持一键粘贴剪贴板与本地草稿保存 |
+| JSON 格式化 | `com.tao.json-format` | `1.2.1` | `storage`, `clipboard.read`, `clipboard.write` | 格式化、压缩与校验 JSON，支持逐层增加转义和去除转义、一键粘贴与本地草稿保存 |
 | 子网掩码计算器 | `com.tao.subnet-calc` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | IPv4 子网掩码与 CIDR 计算器，支持可用网段/广播地址计算、掩码十进制/十六进制双向转换与主机容量规划 |
 | 时间戳转换 | `com.tao.timestamp` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 多精度 Unix 时间戳（s/ms/μs/ns）与多时区日期时间双向转换，支持日志批量可读化与时间间隔推算 |
 | 词典与翻译 | `com.tao.translate` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write`, `network` | 左右双栏智能词典与长文翻译，单词带英美音标、真人发音与词性释义，支持多语种自动识别朗读与多引擎配置 |
 
+### JSON 转义
+
+- **增加转义**（`⌘\`）先压缩 JSON 对象或数组，再增加一层转义。例如 `{"name":"Tao"}` 会变成 `{\"name\":\"Tao\"}`，可直接粘贴到字符串的双引号之间。
+- **去除转义**（`⇧⌘\`）每次还原一层，支持 `{\"name\":\"Tao\"}` 和 `"{\"name\":\"Tao\"}"` 两种输入。还原后可以直接点击「格式化」或「压缩」。
+
+连续点击会处理右侧结果，左侧原文保持不变。点击「用作输入」可将结果填回左侧。快捷键中的 ⌘ 也可替换为 Ctrl。
+
 ## 本地命令（无需安装任何第三方 npm 依赖，Node.js >= 20）
 
 ```bash
+# 运行 JSON 插件回归测试
+node --test tests/json-format.test.mjs
+
 # 1. 校验 plugins/ 下所有插件清单与资源合规性
 npm run verify
 

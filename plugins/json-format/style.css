@@ -21,6 +21,13 @@
   flex-wrap: wrap;
 }
 
+.toolbar-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--tao-divider);
+}
+
 .status {
   color: var(--tao-text-muted);
   font-size: 11.5px;
@@ -50,15 +57,51 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 20px;
+  gap: 6px;
   padding: 0 2px;
   color: var(--tao-text-muted);
   font-size: 11px;
   font-weight: 600;
 }
 
+.pane-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .pane-meta {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+
+.pane-link-btn {
+  white-space: nowrap;
+  padding: 1px 6px;
+  border: 0.5px solid var(--tao-border);
+  border-radius: 5px;
+  background: var(--tao-btn-bg);
+  color: var(--tao-text-secondary);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: default;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.pane-link-btn[hidden] {
+  display: none;
+}
+
+.pane-link-btn:hover {
+  background: var(--tao-btn-hover);
+  color: var(--tao-text-primary);
+}
+
+.pane-link-btn:active {
+  background: var(--tao-btn-active);
 }
 
 .editor,

@@ -12,17 +12,46 @@
     <main class="workspace">
       <header class="toolbar">
         <div class="btn-group">
-          <button id="btn-format" class="tao-btn tao-btn-primary" type="button">
+          <button
+            id="btn-format"
+            class="tao-btn tao-btn-primary"
+            type="button"
+            title="格式化 JSON (⌘Enter)"
+          >
             格式化
           </button>
-          <button id="btn-minify" class="tao-btn" type="button">压缩</button>
+          <button
+            id="btn-minify"
+            class="tao-btn"
+            type="button"
+            title="单行压缩 JSON (⇧⌘Enter)"
+          >
+            压缩
+          </button>
+          <button
+            id="btn-unescape"
+            class="tao-btn"
+            type="button"
+            title="每次去除一层转义，可连续点击 (⇧⌘\)"
+          >
+            去除转义
+          </button>
+          <button
+            id="btn-escape"
+            class="tao-btn"
+            type="button"
+            title="压缩 JSON 并增加一层转义，不加外层引号 (⌘\)"
+          >
+            增加转义
+          </button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
           <button id="btn-paste" class="tao-btn" type="button">
             粘贴剪贴板
           </button>
           <button id="btn-copy" class="tao-btn" type="button">复制结果</button>
           <button id="btn-clear" class="tao-btn" type="button">清空</button>
         </div>
-        <span id="status" class="status">就绪</span>
+        <span id="status" class="status" role="status">就绪</span>
       </header>
 
       <section class="panes">
@@ -35,14 +64,25 @@
             id="input"
             class="tao-textarea editor"
             spellcheck="false"
-            placeholder="在此粘贴或输入 JSON…"
+            placeholder="输入或粘贴 JSON、已转义的 JSON 或文本…"
           >{"name":"Tao","meaning":"道生一，一生万物","sdk":"@tao/plugin-sdk","features":["taoplugin://","storage","clipboard","http.fetch"]}</textarea>
         </div>
 
         <div class="pane">
           <div class="pane-label">
             <span>输出结果</span>
-            <span id="output-meta" class="pane-meta">2 空格缩进</span>
+            <div class="pane-actions">
+              <span id="output-meta" class="pane-meta">2 空格缩进</span>
+              <button
+                id="btn-apply-input"
+                class="pane-link-btn"
+                type="button"
+                title="将右侧输出结果回填到左侧输入框"
+                hidden
+              >
+                用作输入
+              </button>
+            </div>
           </div>
           <pre id="output" class="tao-code viewer"></pre>
         </div>
