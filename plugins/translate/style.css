@@ -76,6 +76,11 @@
   gap: 6px;
 }
 
+.input-btns > button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .tr-select {
   height: 30px;
   padding: 0 26px 0 10px;
@@ -158,6 +163,11 @@
   flex-shrink: 0;
 }
 
+.input-header,
+.input-header .input-btns {
+  flex-wrap: wrap;
+}
+
 .pane-title {
   font-size: 12px;
   font-weight: 600;
@@ -203,16 +213,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+.output-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  row-gap: 3px;
+}
+
 .output-badges {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex-wrap: wrap;
+  display: contents;
+}
+
+.output-header .input-btns {
+  grid-area: 1 / 2;
+}
+
+.output-header .detected-lang-tag {
+  grid-area: 2 / 1 / 3 / -1;
+  overflow-wrap: anywhere;
+}
+
+/* 双栏较窄时让整组操作下移，给模式和语种各留一行。 */
+@media (max-width: 660px) {
+  .output-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .output-header .input-btns {
+    grid-area: 3 / 1;
+    flex-wrap: wrap;
+  }
 }
 
 .mode-badge {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   gap: 4px;
   padding: 2px 8px;

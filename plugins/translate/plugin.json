@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "com.tao.translate",
   "name": "词典与翻译",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "左右双栏智能词典与长文翻译工具：单词自动展示英美音标、系统朗读与词性释义，短语/文档纯净翻译并支持多语种自动识别朗读。",
   "author": "Tao",
   "category": "效率工具",
