@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "com.tao.codec",
   "name": "编码与哈希",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "集 Base64 双向编解码、MD5/SHA1/SHA256/SHA512/HMAC 摘要、UUID v4/v7 生成、URL/Unicode/Hex 转换与 JWT 解码于一体的离线工具箱。",
   "author": "Tao",
   "category": "开发工具",

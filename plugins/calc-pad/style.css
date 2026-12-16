@@ -1,6 +1,18 @@
 /* =========================================================================
  * 计算稿纸主题色板（默认 classic-dark 1:1 还原经典暗黑，同时支持 Tao 毛玻璃等 4 套配色）
  * ========================================================================= */
+#save-warning {
+  order: -1;
+  flex-shrink: 0;
+  color: var(--tao-danger-text);
+  background: var(--tao-danger-bg);
+}
+
+#save-warning[hidden],
+.export-dialog [hidden] {
+  display: none;
+}
+
 .calc-app {
   --cp-canvas-bg: #212121;
   --cp-row-bg: #373737;
@@ -661,13 +673,16 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 150ms ease, transform 150ms ease;
-  z-index: 40;
+  z-index: 60;
   white-space: nowrap;
 }
 
 .toast-banner.is-visible {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+.toast-banner.is-visible .toast-action-btn {
   pointer-events: auto;
 }
 

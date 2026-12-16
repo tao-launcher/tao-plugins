@@ -43,7 +43,10 @@ const toastEl = document.getElementById("toast");
 let isHostConnected = false;
 let uiTheme = "classic-blue";
 let lastCalcResult = null;
-let lastRecommendedBits = 26;
+let lastRecommendedBits = null;
+const applyMaskButton = document.getElementById("btn-apply-host-mask");
+const resultButtons = document.querySelectorAll('[data-copy-row], [data-copy-target="cidr"], #btn-copy-all');
+const maskButtons = document.querySelectorAll("#btn-copy-conv-dec, #btn-copy-conv-hex");
 let saveTimer = null;
 let toastTimer = null;
 
@@ -174,6 +177,7 @@ function runMainCalculation(persist = true) {
   const octets = ipInputs.map((el) => parseOctetValue(el.value));
   const badIdx = octets.findIndex((v) => v === null);
   if (badIdx !== -1) {
+    clearMainCalculator();
     ipInputs[badIdx].classList.add("is-error");
     netErrorEl.textContent = `第 ${badIdx + 1} 段 IP 需在 0–255 之间`;
     return;
@@ -181,6 +185,7 @@ function runMainCalculation(persist = true) {
 
   const bits = parseBitsValue(netBitsInput.value);
   if (bits === null) {
+    clearMainCalculator();
     netBitsInput.classList.add("is-error");
     netErrorEl.textContent = "掩码位需在 0–32 之间";
     return;
@@ -188,6 +193,7 @@ function runMainCalculation(persist = true) {
 
   const res = calculateSubnet(octets, bits);
   lastCalcResult = res;
+  resultButtons.forEach(btn => { btn.disabled = false; });
 
   ipScopeBadgeEl.textContent = res.scope;
   outUsableEl.value = res.usableCount.toLocaleString("en-US");
@@ -218,6 +224,13 @@ function runMainCalculation(persist = true) {
 
 function clearMainCalculator() {
   lastCalcResult = null;
+  resultButtons.forEach(btn => { btn.disabled = true; });
+  syncCidrChips(null);
+  ipScopeBadgeEl.textContent = "—";
+  for (const el of [ipHexValEl, ipIntValEl]) {
+    delete el.dataset.copy;
+    el.textContent = "—";
+  }
   outUsableEl.value = "";
   outSummaryMetaEl.textContent = "";
   outWildcardMetaEl.textContent = "";
@@ -229,13 +242,26 @@ function clearMainCalculator() {
     '<span class="row-meta">输入 IP 与掩码位并点击「计算」查看 32 位网络/主机位分布</span>';
 }
 
+function rejectImport() {
+  clearMainCalculator();
+  netErrorEl.textContent = "IP 或掩码无效";
+  showToast("请检查 IPv4 地址和掩码，前缀须为 0–32");
+}
+
+function setMaskValid(valid) {
+  maskButtons.forEach(btn => { btn.disabled = !valid; });
+  if (!valid) convHexInputs.forEach(el => { el.value = ""; });
+}
+
 function runMaskConverter(persist = true) {
   convBitsInput.classList.remove("is-error");
   convDecInputs.forEach((i) => i.classList.remove("is-error"));
   convErrorEl.textContent = "";
 
   const bits = parseBitsValue(convBitsInput.value);
+  setMaskValid(bits !== null);
   if (bits === null) {
+    convDecInputs.forEach(el => { el.value = ""; });
     convBitsInput.classList.add("is-error");
     convErrorEl.textContent = "掩码位需为 0–32";
     return;
@@ -255,6 +281,9 @@ function runMaskConverter(persist = true) {
 }
 
 function runReverseMaskToBits() {
+  setMaskValid(false);
+  convBitsInput.value = "";
+  convBitsInput.classList.remove("is-error");
   convErrorEl.textContent = "";
   convDecInputs.forEach((i) => i.classList.remove("is-error"));
 
@@ -275,6 +304,7 @@ function runReverseMaskToBits() {
     return;
   }
 
+  setMaskValid(true);
   convBitsInput.value = String(bits);
   const hexOctets = octetsToHexArray(octets);
   convHexInputs.forEach((inp, idx) => {
@@ -285,6 +315,8 @@ function runReverseMaskToBits() {
 }
 
 function clearMaskConverter() {
+  setMaskValid(false);
+  convBitsInput.value = "";
   convErrorEl.textContent = "";
   convDecInputs.forEach((inp) => {
     inp.value = "";
@@ -296,14 +328,16 @@ function clearMaskConverter() {
 }
 
 function updateHostPlan(persist = true) {
-  const n = Number(hostNeedInput.value.trim());
+  const text = hostNeedInput.value.trim();
+  const n = /^\d+$/.test(text) ? Number(text) : NaN;
   const plan = planMaskForHosts(n);
+  lastRecommendedBits = plan?.bits ?? null;
+  applyMaskButton.disabled = !plan;
   if (!plan) {
     hostPlanResultEl.textContent =
       "请输入有效的主机数量（1 ~ 4,294,967,294）";
     return;
   }
-  lastRecommendedBits = plan.bits;
   const ratio = ((n / plan.usable) * 100).toFixed(1);
   hostPlanResultEl.textContent = `推荐掩码: /${plan.bits} (${plan.mask}) · 实际可用 ${plan.usable.toLocaleString("en-US")} 个 IP（利用率 ${ratio}%）`;
   if (persist) scheduleSave();
@@ -372,6 +406,15 @@ function installOctetGroupUX(
     inp.addEventListener("paste", (e) => {
       const clip = e.clipboardData?.getData("text/plain") || "";
       const parsed = parseSmartIpText(clip);
+      if (!parsed && /[./]|^0x/i.test(clip)) {
+        e.preventDefault();
+        if (allowSmartCidrPaste) rejectImport();
+        else {
+          clearMaskConverter();
+          convErrorEl.textContent = "掩码无效";
+        }
+        return;
+      }
       if (parsed) {
         e.preventDefault();
         parsed.octets.forEach((v, i) => {
@@ -431,8 +474,7 @@ function bindBitsStepUX(inputEl, callback) {
     }
   });
   inputEl.addEventListener("input", () => {
-    inputEl.value = inputEl.value.replace(/\D/g, "").slice(0, 2);
-    if (inputEl.value !== "") callback();
+    callback();
   });
 }
 
@@ -444,7 +486,13 @@ document
   .addEventListener("click", () => runMainCalculation(true));
 document
   .getElementById("btn-net-clear")
-  .addEventListener("click", clearMainCalculator);
+  .addEventListener("click", () => {
+    for (const el of [...ipInputs, netBitsInput]) {
+      el.value = "";
+      el.classList.remove("is-error");
+    }
+    clearMainCalculator();
+  });
 
 document
   .getElementById("btn-conv-calc")
@@ -523,7 +571,7 @@ async function importCidrFromClipboard() {
   }
   const parsed = parseSmartIpText(clip);
   if (!parsed) {
-    showToast("剪贴板中未识别到有效 IPv4 地址");
+    rejectImport();
     return;
   }
   applyParsedIpAndCalculate(parsed);
@@ -541,7 +589,8 @@ btnToggleThemeEl.addEventListener("click", () => {
 
 hostNeedInput.addEventListener("input", () => updateHostPlan(true));
 
-document.getElementById("btn-apply-host-mask").addEventListener("click", () => {
+applyMaskButton.addEventListener("click", () => {
+  if (lastRecommendedBits === null) return;
   netBitsInput.value = String(lastRecommendedBits);
   convBitsInput.value = String(lastRecommendedBits);
   runMainCalculation(true);
@@ -594,6 +643,8 @@ void (async () => {
   const fromQuery = parseSmartIpText(ctx.initialQuery);
   if (fromQuery) {
     applyParsedIpAndCalculate(fromQuery);
+  } else if (/\d+\.\d+\.\d+\.\d+|0x[\da-f]{8}/i.test(ctx.initialQuery)) {
+    rejectImport();
   } else {
     runMainCalculation(false);
     runMaskConverter(false);

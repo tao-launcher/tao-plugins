@@ -87,6 +87,7 @@ export function zonedPartsToEpochMs(
   timeZone,
 ) {
   const targetAsUtc = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+  if (!Number.isFinite(targetAsUtc)) return NaN;
   let guess = targetAsUtc;
   for (let pass = 0; pass < 2; pass++) {
     const parts = getZonedParts(guess, timeZone);
@@ -101,7 +102,11 @@ export function zonedPartsToEpochMs(
     );
     guess -= guessInTz - targetAsUtc;
   }
-  return guess;
+  // Date.UTC 会自动进位。反向验证同时拒绝无效日期和夏令时跳过的时刻。
+  const actual = getZonedParts(guess, timeZone);
+  return actual.year === year && actual.month === month && actual.day === day &&
+    actual.hour === hour && actual.minute === minute && actual.second === second &&
+    actual.ms === ms ? guess : NaN;
 }
 
 export function formatOffsetIso(offsetMin) {
@@ -114,12 +119,13 @@ export function formatOffsetIso(offsetMin) {
 export function formatInZone(
   epochMs,
   timeZone,
-  { withMs = false, iso = false } = {},
+  { withMs = false, iso = false, subNs = 0n } = {},
 ) {
   const p = getZonedParts(epochMs, timeZone);
   const datePart = `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+  const tail = subNs ? String(subNs).padStart(6, "0").replace(/0+$/, "") : "";
   const timePart = `${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)}${
-    withMs ? `.${pad3(p.ms)}` : ""
+    withMs ? `.${pad3(p.ms)}${tail}` : ""
   }`;
   if (iso) {
     return `${datePart}T${timePart}${formatOffsetIso(p.offsetMin)}`;
@@ -127,132 +133,74 @@ export function formatInZone(
   return `${datePart} ${timePart}`;
 }
 
-/**
- * 万能时间输入解析器：同时支持 10s / 13ms / 16μs / 19ns(BigInt无损) / 浮点秒 / 紧凑串 / 本地与ISO日期
- */
+function splitNanoseconds(ns, kindLabel) {
+  const subNs = ((ns % 1000000n) + 1000000n) % 1000000n;
+  const epochMs = Number((ns - subNs) / 1000000n);
+  if (!Number.isFinite(new Date(epochMs).getTime())) return null;
+  return { epochMs, subNs, kindLabel };
+}
+
 export function parseSmartTimeInput(raw, timeZone) {
   const s = String(raw ?? "").trim();
   if (!s) return null;
 
-  // 1. 紧凑 8 位日期串 YYYYMMDD
-  const compact8 = s.match(
-    /^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/,
+  // 紧凑日期优先，非法的日历输入不可再按数字时间戳解释。
+  const compact = s.match(/^((?:19|20)\d{2})(\d{2})(\d{2})(?:(\d{2})(\d{2})(\d{2}))?$/);
+  if (compact) {
+    const [, year, month, day, hour = 0, minute = 0, second = 0] = compact;
+    const epochMs = zonedPartsToEpochMs({
+      year: +year, month: +month, day: +day, hour: +hour, minute: +minute, second: +second,
+    }, timeZone);
+    if (!Number.isFinite(epochMs)) return null;
+    const kindLabel = s.length === 8 ? "紧凑日期 (YYYYMMDD)" : "紧凑时间 (14位)";
+    return { epochMs, subNs: 0n, kindLabel };
+  }
+
+  const number = s.replace(/(\d)[,_](?=\d)/g, "$1");
+  const numeric = number.match(/^([+-]?)(\d+)(?:\.(\d+))?$/);
+  if (numeric) {
+    const [, sign, digits, fraction] = numeric;
+    const len = digits.length;
+    if (fraction) {
+      if (len > 12 || fraction.length > 9) return null;
+      const ns = BigInt(digits + fraction.padEnd(9, "0"));
+      return splitNanoseconds(sign === "-" ? -ns : ns, "浮点秒时间戳");
+    }
+    if (len > 21) return null;
+    const n = BigInt(number);
+    if (len <= 11) return splitNanoseconds(n * 1000000000n, "秒级时间戳 (10位 s)");
+    if (len <= 14) return splitNanoseconds(n * 1000000n, "毫秒时间戳 (13位 ms)");
+    if (len <= 17) return splitNanoseconds(n * 1000n, "微秒时间戳 (16位 μs)");
+    return splitNanoseconds(n, "纳秒时间戳 (19位 ns)");
+  }
+
+  const date = s.match(
+    /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[\sT]+(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/i,
   );
-  if (compact8) {
-    const epochMs = zonedPartsToEpochMs(
-      {
-        year: Number(compact8[1]),
-        month: Number(compact8[2]),
-        day: Number(compact8[3]),
-      },
-      timeZone,
-    );
-    return { epochMs, subNs: 0n, kindLabel: "紧凑日期 (YYYYMMDD)" };
-  }
-
-  // 2. 紧凑 14 位日期时间串 YYYYMMDDHHmmss
-  const compact14 = s.match(
-    /^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])([0-5]\d)([0-5]\d)$/,
-  );
-  if (compact14) {
-    const epochMs = zonedPartsToEpochMs(
-      {
-        year: Number(compact14[1]),
-        month: Number(compact14[2]),
-        day: Number(compact14[3]),
-        hour: Number(compact14[4]),
-        minute: Number(compact14[5]),
-        second: Number(compact14[6]),
-      },
-      timeZone,
-    );
-    return { epochMs, subNs: 0n, kindLabel: "紧凑时间 (14位)" };
-  }
-
-  // 3. 纯整数时间戳（s / ms / μs / ns）
-  const cleanNum = s.replace(/[,_]/g, "");
-  if (/^[+-]?\d+$/.test(cleanNum)) {
-    const big = BigInt(cleanNum);
-    const absLen = cleanNum.replace(/^[+-]/, "").length;
-
-    if (absLen <= 11) {
-      return {
-        epochMs: Number(big) * 1000,
-        subNs: 0n,
-        kindLabel: "秒级时间戳 (10位 s)",
-      };
+  if (date) {
+    const [, year, month, day, hour = 0, minute = 0, second = 0, frac = "", zone] = date;
+    const digits = frac.padEnd(9, "0");
+    let epochMs = zonedPartsToEpochMs({
+      year: +year, month: +month, day: +day, hour: +hour, minute: +minute, second: +second,
+      ms: Number(digits.slice(0, 3)),
+    }, zone ? "UTC" : timeZone);
+    if (!Number.isFinite(epochMs)) return null;
+    if (zone && zone.toUpperCase() !== "Z") {
+      const h = Number(zone.slice(1, 3));
+      const m = Number(zone.slice(-2));
+      if (h > 23 || m > 59) return null;
+      epochMs -= (zone[0] === "-" ? -1 : 1) * (h * 60 + m) * 60000;
     }
-    if (absLen <= 14) {
-      return {
-        epochMs: Number(big),
-        subNs: 0n,
-        kindLabel: "毫秒时间戳 (13位 ms)",
-      };
-    }
-    if (absLen <= 17) {
-      const msBig = big / 1000n;
-      const remUs = ((big % 1000n) + 1000n) % 1000n;
-      return {
-        epochMs: Number(msBig),
-        subNs: remUs * 1000n,
-        kindLabel: "微秒时间戳 (16位 μs)",
-      };
-    }
-    if (absLen <= 21) {
-      const msBig = big / 1000000n;
-      const remNs = ((big % 1000000n) + 1000000n) % 1000000n;
-      return {
-        epochMs: Number(msBig),
-        subNs: remNs,
-        kindLabel: "纳秒时间戳 (19位 ns)",
-      };
-    }
-  }
-
-  // 4. 浮点秒级时间戳（如 Python time.time()）
-  if (/^[+-]?\d+\.\d+$/.test(cleanNum)) {
-    const val = Number(cleanNum);
-    if (Number.isFinite(val) && Math.abs(val) < 1e12) {
-      const epochMs = Math.trunc(val * 1000);
-      const subNs = BigInt(Math.round((val * 1000 - epochMs) * 1e6));
-      return { epochMs, subNs, kindLabel: "浮点秒时间戳" };
-    }
-  }
-
-  // 5. 不带显式时区的常规日期字符串（按所选基准时区解析）
-  const localDtMatch = s.match(
-    /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})[日]?(?:[\sT]+(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?)?$/,
-  );
-  if (localDtMatch) {
-    const fracRaw = (localDtMatch[7] || "").padEnd(9, "0");
-    const ms = Number(fracRaw.slice(0, 3));
-    const subNs = BigInt(fracRaw.slice(3, 9) || "0");
-    const epochMs = zonedPartsToEpochMs(
-      {
-        year: Number(localDtMatch[1]),
-        month: Number(localDtMatch[2]),
-        day: Number(localDtMatch[3]),
-        hour: Number(localDtMatch[4] || 0),
-        minute: Number(localDtMatch[5] || 0),
-        second: Number(localDtMatch[6] || 0),
-        ms,
-      },
-      timeZone,
-    );
-    return { epochMs, subNs, kindLabel: "日期时间字符串" };
-  }
-
-  // 6. 带显式时区（Z / +08:00 / GMT / RFC 2822）的标准字符串
-  const parsedNative = Date.parse(s);
-  if (!Number.isNaN(parsedNative)) {
     return {
-      epochMs: parsedNative,
-      subNs: 0n,
-      kindLabel: "ISO / 标准时间串",
+      epochMs, subNs: BigInt(digits.slice(3)),
+      kindLabel: zone ? "ISO / 标准时间串" : "日期时间字符串",
     };
   }
 
-  return null;
+  // 仅将其余带有英文月份等标准时间文本交给原生解析器。
+  if (!/[A-Za-z]{3}/.test(s)) return null;
+  const epochMs = Date.parse(s);
+  return Number.isFinite(epochMs) ? { epochMs, subNs: 0n, kindLabel: "ISO / 标准时间串" } : null;
 }
 
 export function formatRelativeTime(targetMs, nowMs = Date.now()) {
@@ -305,20 +253,27 @@ export function transformBatchLogText(rawText, timeZone, mode = "annotate") {
   });
 }
 
-export function formatDurationSpan(diffMs) {
-  const abs = Math.abs(diffMs);
-  const sign = diffMs < 0 ? "- " : "";
-  const days = Math.floor(abs / 86400000);
-  const hours = Math.floor((abs % 86400000) / 3600000);
-  const mins = Math.floor((abs % 3600000) / 60000);
-  const secs = Math.floor((abs % 60000) / 1000);
-  const ms = abs % 1000;
+export function formatDurationSpan(diffMs, subNs = 0n) {
+  const ns = BigInt(diffMs) * 1000000n + subNs;
+  const abs = ns < 0n ? -ns : ns;
+  const days = abs / 86400000000000n;
+  const hours = (abs / 3600000000000n) % 24n;
+  const mins = (abs / 60000000000n) % 60n;
+  const secs = (abs / 1000000000n) % 60n;
+  const ms = (abs / 1000000n) % 1000n;
+  const rest = abs % 1000000n;
+  const sign = ns < 0n ? "-" : "";
+  function decimalTotal(scale, digits) {
+    const integer = (abs / scale).toLocaleString("en-US");
+    const decimal = String(abs % scale).padStart(digits, "0").replace(/0+$/, "");
+    return sign + integer + (decimal ? "." + decimal : "");
+  }
   return {
-    exact: `${sign}${days} 天 ${hours} 小时 ${mins} 分钟 ${secs} 秒${ms ? ` ${ms} 毫秒` : ""}`,
-    totalDays: (diffMs / 86400000).toFixed(4),
-    totalHours: (diffMs / 3600000).toFixed(2),
-    totalSeconds: Math.trunc(diffMs / 1000).toLocaleString("en-US"),
-    totalMs: diffMs.toLocaleString("en-US"),
+    exact: `${sign}${days} 天 ${hours} 小时 ${mins} 分钟 ${secs} 秒${ms ? ` ${ms} 毫秒` : ""}${rest ? ` ${rest} 纳秒` : ""}`,
+    totalDays: (Number(ns) / 86400000000000).toFixed(4),
+    totalHours: (Number(ns) / 3600000000000).toFixed(2),
+    totalSeconds: decimalTotal(1000000000n, 9),
+    totalMs: decimalTotal(1000000n, 6),
   };
 }
 

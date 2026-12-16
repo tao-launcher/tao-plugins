@@ -1,3 +1,4 @@
+import { createWriter, flushOnEscape, openDocument } from "./storage.js";
 import { tao } from "./sdk.js";
 import {
   escapeOnce,
@@ -21,7 +22,7 @@ const redoBtn = document.getElementById("btn-redo");
 let hostReady = false;
 let edited = false;
 let replacing = false;
-let saveTimer;
+let originalText = null;
 let resizeTimer;
 let requestedHeight;
 
@@ -31,16 +32,20 @@ function setStatus(text, isError = false) {
   statusEl.classList.toggle("is-error", isError);
 }
 
-function scheduleDraftSave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const text = editor.value;
-    const request = text
-      ? tao.storage.set(DRAFT_KEY, text)
-      : tao.storage.remove(DRAFT_KEY);
-    void request.catch(() => setStatus("草稿保存失败", true));
-  }, 180);
+// textarea 将 CRLF 和 CR 统一为 LF。保留实际换行字符，直至用户编辑。
+function readText() {
+  return originalText ?? editor.value;
 }
+
+const draftReady = tao.ready().then(() => openDocument(tao.storage, DRAFT_KEY));
+const writer = createWriter(
+  async () => {
+    const draft = await draftReady;
+    await draft.save(readText() || null);
+  },
+  () => setStatus("草稿保存失败，请复制内容后重试", true),
+);
+flushOnEscape(writer, () => tao.ui.close());
 
 function fitHeight() {
   // Tao sizes the entire panel, while the iframe excludes its title bar.
@@ -97,7 +102,7 @@ function syncHistory() {
 }
 
 function refresh(message) {
-  const text = editor.value;
+  const text = readText();
   const lines = text ? text.split("\n").length : 0;
   const bytes = new TextEncoder().encode(text).byteLength;
   const size = bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
@@ -111,14 +116,17 @@ function refresh(message) {
 function onEdit(message) {
   edited = true;
   refresh(message);
-  if (hostReady) scheduleDraftSave();
+  if (hostReady || window.parent !== window) void writer.schedule();
 }
 
 function replaceText(text, message) {
   editor.focus();
   const next = text.replace(/\r\n?/g, "\n");
+  const changed = text !== readText();
+  originalText = next !== text ? text : null;
   if (next === editor.value) {
-    refresh(message);
+    if (changed || !next) onEdit(message);
+    else refresh(message);
     return;
   }
 
@@ -140,7 +148,7 @@ function replaceText(text, message) {
 }
 
 function transform(action) {
-  const text = editor.value;
+  const text = readText();
   if (!text) {
     editor.focus();
     return;
@@ -194,7 +202,7 @@ async function copyText() {
       await tao.ui.toast("当前没有可复制的内容");
       return;
     }
-    await tao.clipboard.writeText(editor.value);
+    await tao.clipboard.writeText(readText());
     await tao.ui.toast("已复制到剪贴板");
   } catch (error) {
     setStatus(error.message, true);
@@ -219,7 +227,10 @@ document.getElementById("btn-copy").addEventListener("click", copyText);
 document.getElementById("btn-clear").addEventListener("click", () => replaceText(""));
 
 editor.addEventListener("input", () => {
-  if (!replacing) onEdit();
+  if (!replacing) {
+    originalText = null;
+    onEdit();
+  }
 });
 
 window.addEventListener("keydown", (event) => {
@@ -245,13 +256,21 @@ if (document.hasFocus()) editor.focus();
 refresh();
 
 void (async () => {
-  await tao.ready();
-  const saved = await tao.storage.get(DRAFT_KEY).catch(() => null);
+  let draft;
+  try {
+    draft = await draftReady;
+  } catch {
+    hostReady = true;
+    scheduleResize();
+    setStatus("草稿读取失败，编辑尚未保存", true);
+    return;
+  }
   hostReady = true;
-  if (edited) {
-    scheduleDraftSave();
-  } else if (typeof saved === "string") {
-    editor.value = saved;
+  if (edited && window.parent === window) {
+    void writer.schedule();
+  } else if (!edited && draft.value !== null) {
+    editor.value = draft.value;
+    originalText = draft.value !== editor.value ? draft.value : null;
     editor.setSelectionRange(0, 0);
   }
   refresh();

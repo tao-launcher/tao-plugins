@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "com.tao.calc-pad",
   "name": "计算稿纸",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出。",
   "author": "Tao",
   "category": "效率工具",

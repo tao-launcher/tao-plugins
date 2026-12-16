@@ -15,6 +15,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Run plugin tests
+        run: node --test
+
       - name: Verify plugin manifests & assets
         run: npm run verify
 

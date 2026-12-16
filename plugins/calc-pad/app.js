@@ -1,3 +1,4 @@
+import { createWriter, flushOnEscape, openDocument } from "./storage.js";
 import { tao } from "./sdk.js";
 import {
   canUseAsInitialFormula,
@@ -48,7 +49,9 @@ let editingNoteRowId = null;
 let renamingPadId = null;
 let lastDeletedBackup = null;
 let currentExportDataUrl = "";
-let saveTimer = null;
+let padDocument;
+let temporaryChanges = false;
+const saveWarning = document.getElementById("save-warning");
 let toastTimer = null;
 
 function uid(prefix = "id") {
@@ -162,20 +165,67 @@ function scheduleEscapeGuardRefresh() {
   setTimeout(syncEscapeGuard, 0);
 }
 
-function scheduleSave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    if (isHostConnected) {
-      void tao.storage.setJSON(STORAGE_KEY, state).catch(() => {});
-    } else {
-      try {
-        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(state));
-      } catch {
-        // ignore storage quota errors in standalone preview
-      }
-    }
-  }, 180);
+function warnUnsaved(message) {
+  saveWarning.textContent = message;
+  saveWarning.hidden = false;
 }
+
+const writer = createWriter(async () => {
+  const snapshot = JSON.stringify(state);
+  if (isHostConnected) {
+    await padDocument.save(snapshot);
+  } else {
+    localStorage.setItem(LOCAL_FALLBACK_KEY, snapshot);
+  }
+  saveWarning.hidden = true;
+}, () => warnUnsaved("稿纸未保存，点击重试"));
+
+function scheduleSave() {
+  if (isHostConnected && !padDocument) {
+    temporaryChanges = true;
+    warnUnsaved("临时稿纸未保存，点击重读并合并");
+    return;
+  }
+  void writer.schedule();
+}
+
+async function loadPads() {
+  appEl.inert = true;
+  try {
+    const doc = await openDocument(tao.storage, STORAGE_KEY);
+    const raw = doc.value === null ? null : JSON.parse(doc.value);
+    const saved = sanitizeState(raw);
+    if (doc.value !== null && (!saved || raw.pads.some(pad =>
+      !Array.isArray(pad?.rows) || pad.rows.some(row => typeof row?.expr !== "string")
+    ))) {
+      throw new Error("稿纸数据异常");
+    }
+    if (saved) {
+      if (temporaryChanges) state.pads.push(...saved.pads);
+      else state = saved;
+    }
+    padDocument = doc;
+    saveWarning.hidden = true;
+    if (temporaryChanges) {
+      temporaryChanges = false;
+      scheduleSave();
+    }
+  } catch {
+    warnUnsaved("读取失败，当前为临时稿纸，点击重试");
+  } finally {
+    appEl.inert = false;
+  }
+}
+
+saveWarning.addEventListener("click", async () => {
+  if (isHostConnected && !padDocument) {
+    await loadPads();
+    activeRowId = getActivePad().rows.at(-1).id;
+    renderAll(true);
+  } else {
+    void writer.flush();
+  }
+});
 
 function showToast(message, actionLabel = null, onAction = null, duration = 2200) {
   clearTimeout(toastTimer);
@@ -858,7 +908,17 @@ function closeExportModal() {
 btnExportEl.addEventListener("click", () => {
   const pad = getActivePad();
   if (!pad) return;
-  currentExportDataUrl = renderPadToDataUrl(pad, state.theme, hostTheme);
+  try {
+    currentExportDataUrl = renderPadToDataUrl(pad, state.theme, hostTheme);
+  } catch {
+    currentExportDataUrl = "";
+  }
+  const hasImage = currentExportDataUrl.startsWith("data:image/png");
+  exportPreviewImgEl.hidden = !hasImage;
+  document.getElementById("btn-download-png").hidden = !hasImage;
+  document.querySelector(".export-tip").textContent = !hasImage
+    ? "图片过大，请复制纯文本账单"
+    : isHostConnected ? "拖动预览图保存 PNG" : "可拖动预览图或下载 PNG";
   exportPreviewImgEl.src = currentExportDataUrl;
   exportModalTitleEl.textContent = `导出预览 — ${pad.title}`;
   exportModalEl.classList.add("is-open");
@@ -882,6 +942,14 @@ document.getElementById("btn-copy-text").addEventListener("click", () => {
 document.getElementById("btn-download-png").addEventListener("click", () => {
   const pad = getActivePad();
   if (!pad || !currentExportDataUrl) return;
+  if (isHostConnected) {
+    if (currentExportDataUrl.length > 1_000_000) {
+      showToast("图片超过剪贴板上限，请拖动预览图保存");
+      return;
+    }
+    void copyText(currentExportDataUrl, "已复制 PNG 数据地址");
+    return;
+  }
   const a = document.createElement("a");
   const safeName = pad.title.replace(/[\\/:*?"<>|\s]+/g, "-");
   a.href = currentExportDataUrl;
@@ -889,7 +957,7 @@ document.getElementById("btn-download-png").addEventListener("click", () => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  showToast("已触发高清 PNG 保存");
+
 });
 
 // 捕获阶段优先处理子浮层 Escape 与全局快捷键，避免误触发宿主窗口关闭
@@ -954,6 +1022,14 @@ document.addEventListener(
 /* =========================================================================
  * 初始化渲染与 Tao 宿主握手恢复
  * ========================================================================= */
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && temporaryChanges && !event.defaultPrevented && !event.isComposing) {
+    event.preventDefault();
+    showToast("临时稿纸尚未保存，请先重试或导出");
+  }
+});
+flushOnEscape(writer, () => tao.ui.close());
+if (window.parent !== window) appEl.inert = true;
 renderAll(true);
 
 tao.onThemeChange((nextTheme) => {
@@ -965,15 +1041,8 @@ void (async () => {
   isHostConnected = true;
   hostTheme = ctx.theme === "light" ? "light" : "dark";
 
-  try {
-    const saved = await tao.storage.getJSON(STORAGE_KEY);
-    const valid = sanitizeState(saved);
-    if (valid) {
-      state = valid;
-    }
-  } catch {
-    // 若读取异常，保留内存初始空白稿纸
-  }
+  document.getElementById("btn-download-png").textContent = "复制 PNG 数据地址";
+  await loadPads();
 
   // 若用户从 Tao 搜索框携带有效算式唤醒，自动填入并求值
   if (canUseAsInitialFormula(ctx.initialQuery)) {

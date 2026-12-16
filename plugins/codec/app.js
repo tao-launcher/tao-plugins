@@ -1,3 +1,4 @@
+import { createWriter, flushOnEscape, openDocument } from "./storage.js";
 import { tao } from "./sdk.js";
 import {
   ExtraCodecs,
@@ -14,7 +15,6 @@ import {
 
 const STORAGE_KEY = "codec_state_v1";
 const LOCAL_FALLBACK_KEY = "com.tao.codec.fallback_v1";
-const MAX_PERSIST_TEXT_LEN = 32_768;
 
 const TAB_ORDER = ["base64", "hash", "uuid", "url", "jwt"];
 
@@ -54,7 +54,7 @@ let currentUuidVer = "v4";
 let currentCodecMode = "url";
 let generatedIds = [];
 let lastJwtPayloadJson = "";
-let saveTimer = null;
+let stateDocument;
 let toastTimer = null;
 
 function showToast(msg) {
@@ -94,45 +94,33 @@ async function readClipboardText() {
   }
 }
 
-function safePersistSlice(str) {
-  return typeof str === "string" && str.length <= MAX_PERSIST_TEXT_LEN
-    ? str
-    : "";
-}
+const writer = createWriter(async () => {
+  // 只保存用户输入的一侧，不保存 JWT、HMAC 密钥或图片内容。
+  const isImage = b64CodeEl.value.startsWith("data:image/");
+  const payload = {
+    version: 1,
+    activeTab,
+    b64UrlSafe: b64UrlSafeEl.checked,
+    b64LastDirection,
+    b64Plain: !isImage && b64LastDirection === "encode" ? b64PlainEl.value : "",
+    b64Code: !isImage && b64LastDirection === "decode" ? b64CodeEl.value : "",
+    hashUpper: hashUpperEl.checked,
+    hashInput: hashInputEl.value,
+    uuidVer: currentUuidVer,
+    uuidHyphens: uuidHyphensEl.checked,
+    uuidUpper: uuidUpperEl.checked,
+    uuidCount: Number(uuidCountEl.value) || 10,
+    codecMode: currentCodecMode,
+    codecPlain: codecPlainEl.value,
+  };
+  if (isHostConnected) await stateDocument.save(JSON.stringify(payload));
+  else localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(payload));
+}, () => showToast("编辑内容保存失败"));
+flushOnEscape(writer, () => tao.ui.close());
 
 function scheduleSave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const payload = {
-      version: 1,
-      activeTab,
-      b64UrlSafe: b64UrlSafeEl.checked,
-      b64LastDirection,
-      b64Plain: safePersistSlice(b64PlainEl.value),
-      b64Code: b64CodeEl.value.startsWith("data:image/")
-        ? ""
-        : safePersistSlice(b64CodeEl.value),
-      hashUpper: hashUpperEl.checked,
-      hashInput: safePersistSlice(hashInputEl.value),
-      uuidVer: currentUuidVer,
-      uuidHyphens: uuidHyphensEl.checked,
-      uuidUpper: uuidUpperEl.checked,
-      uuidCount: Number(uuidCountEl.value) || 10,
-      codecMode: currentCodecMode,
-      codecPlain: safePersistSlice(codecPlainEl.value),
-      jwtInput: safePersistSlice(jwtInputEl.value),
-    };
-
-    if (isHostConnected) {
-      void tao.storage.setJSON(STORAGE_KEY, payload).catch(() => {});
-    } else {
-      try {
-        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(payload));
-      } catch {
-        // ignore quota errors
-      }
-    }
-  }, 180);
+  if (isHostConnected && !stateDocument) return;
+  void writer.schedule();
 }
 
 function hydrateState(saved) {
@@ -166,9 +154,6 @@ function hydrateState(saved) {
   }
   if (typeof saved.codecPlain === "string") {
     codecPlainEl.value = saved.codecPlain;
-  }
-  if (typeof saved.jwtInput === "string") {
-    jwtInputEl.value = saved.jwtInput;
   }
 }
 
@@ -211,6 +196,8 @@ window.addEventListener("keydown", (e) => {
  * Tab 1: Base64 双向联动 + 图片 DataURL 转换
  * ========================================================================= */
 function updateB64Metas() {
+  document.getElementById("b64-copy-plain").disabled = !b64PlainEl.value;
+  document.getElementById("b64-copy-code").disabled = !b64CodeEl.value;
   b64PlainMetaEl.textContent = formatByteSize(b64PlainEl.value);
   b64CodeMetaEl.textContent = formatByteSize(b64CodeEl.value);
 }
@@ -249,6 +236,9 @@ function runBase64Decode(persist = true) {
     }
   } catch {
     b64CodeEl.classList.add("is-error");
+    b64PlainEl.value = "";
+    b64ImgBarEl.classList.remove("is-visible");
+    b64ImgThumbEl.removeAttribute("src");
   }
   updateB64Metas();
   if (persist) scheduleSave();
@@ -503,23 +493,33 @@ function syncCodecModePills() {
   });
 }
 
+function syncExtraCopy() {
+  document.getElementById("codec-copy-plain").disabled = !codecPlainEl.value;
+  document.getElementById("codec-copy-encoded").disabled = !codecEncodedEl.value;
+}
+
 function runExtraEncode(persist = true) {
   syncCodecModePills();
+  codecEncodedEl.title = "";
   codecEncodedEl.classList.remove("is-error");
   try {
     codecEncodedEl.value = codecPlainEl.value
       ? ExtraCodecs[currentCodecMode].encode(codecPlainEl.value)
       : "";
   } catch {
+    codecEncodedEl.value = "";
     codecEncodedEl.classList.add("is-error");
   }
+  syncExtraCopy();
   if (persist) scheduleSave();
 }
 
 function runExtraDecode(persist = true) {
   codecEncodedEl.classList.remove("is-error");
+  codecEncodedEl.title = "";
   if (!codecEncodedEl.value) {
     codecPlainEl.value = "";
+    syncExtraCopy();
     if (persist) scheduleSave();
     return;
   }
@@ -527,9 +527,12 @@ function runExtraDecode(persist = true) {
     codecPlainEl.value = ExtraCodecs[currentCodecMode].decode(
       codecEncodedEl.value,
     );
-  } catch {
+  } catch (error) {
+    codecPlainEl.value = "";
     codecEncodedEl.classList.add("is-error");
+    codecEncodedEl.title = error.message;
   }
+  syncExtraCopy();
   if (persist) scheduleSave();
 }
 
@@ -554,7 +557,9 @@ document.getElementById("codec-btn-decode").addEventListener("click", () => {
 document.getElementById("codec-btn-clear").addEventListener("click", () => {
   codecPlainEl.value = "";
   codecEncodedEl.value = "";
+  codecEncodedEl.title = "";
   codecEncodedEl.classList.remove("is-error");
+  syncExtraCopy();
   scheduleSave();
   codecPlainEl.focus();
 });
@@ -595,14 +600,14 @@ document
 /* =========================================================================
  * Tab 5: JWT 离线解码透视
  * ========================================================================= */
-function parseJwt(persist = true) {
+function parseJwt() {
   const raw = jwtInputEl.value.trim();
   jwtInputEl.classList.remove("is-error");
+  document.getElementById("jwt-copy-json").disabled = true;
   if (!raw) {
     jwtOutputEl.value = "";
     lastJwtPayloadJson = "";
     jwtExpBadgeEl.hidden = true;
-    if (persist) scheduleSave();
     return;
   }
 
@@ -627,33 +632,31 @@ function parseJwt(persist = true) {
     jwtExpBadgeEl.hidden = false;
     if (typeof payload.exp === "number") {
       const expMs = payload.exp * 1000;
-      const expired = Date.now() > expMs;
+      const expired = Date.now() >= expMs;
       const expStr = new Date(expMs).toLocaleString("zh-CN");
       lines.push(`// exp 过期时间: ${expStr}`);
-      jwtExpBadgeEl.textContent = expired
-        ? `已过期 (${expStr})`
-        : `有效至 ${expStr}`;
+      jwtExpBadgeEl.textContent = expired ? "已过期 · 未验证签名" : "已解码 · 未验证签名";
       jwtExpBadgeEl.classList.toggle("is-expired", expired);
     } else {
-      jwtExpBadgeEl.textContent = "有效 JWT · 未设置 exp";
+      jwtExpBadgeEl.textContent = "已解码 · 未验证签名";
+      lines.push("// 未设置 exp");
       jwtExpBadgeEl.classList.remove("is-expired");
     }
 
     jwtOutputEl.value = lines.join("\n");
+    document.getElementById("jwt-copy-json").disabled = false;
   } catch (err) {
     jwtInputEl.classList.add("is-error");
     jwtExpBadgeEl.hidden = true;
     lastJwtPayloadJson = "";
     jwtOutputEl.value = `JWT 解码失败：${err instanceof Error ? err.message : String(err)}`;
   }
-
-  if (persist) scheduleSave();
 }
 
-jwtInputEl.addEventListener("input", () => parseJwt(true));
+jwtInputEl.addEventListener("input", parseJwt);
 document.getElementById("jwt-btn-clear").addEventListener("click", () => {
   jwtInputEl.value = "";
-  parseJwt(true);
+  parseJwt();
   jwtInputEl.focus();
 });
 document
@@ -665,7 +668,7 @@ document
       return;
     }
     jwtInputEl.value = clip.trim();
-    parseJwt(true);
+    parseJwt();
   });
 document
   .getElementById("jwt-copy-json")
@@ -685,28 +688,41 @@ function refreshAllViews() {
   refreshHashes(false);
   renderUuids(false);
   runExtraEncode(false);
-  parseJwt(false);
+  parseJwt();
   switchTab(activeTab, false);
 }
 
 try {
   const fallbackRaw = localStorage.getItem(LOCAL_FALLBACK_KEY);
-  if (fallbackRaw) hydrateState(JSON.parse(fallbackRaw));
+  if (fallbackRaw) {
+    const saved = JSON.parse(fallbackRaw);
+    hydrateState(saved);
+    if (saved && "jwtInput" in saved) {
+      delete saved.jwtInput;
+      localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(saved));
+    }
+  }
 } catch {
   // ignore
 }
 
 refreshAllViews();
+if (window.parent !== window) document.body.inert = true;
 
 void (async () => {
   const ctx = await tao.ready();
   isHostConnected = true;
 
   try {
-    const saved = await tao.storage.getJSON(STORAGE_KEY);
+    const doc = await openDocument(tao.storage, STORAGE_KEY);
+    const saved = JSON.parse(doc.value);
     if (saved) hydrateState(saved);
+    stateDocument = doc;
+    if (saved && "jwtInput" in saved) scheduleSave();
   } catch {
-    // ignore
+    showToast("无法读取存储，本次编辑不会覆盖原记录");
+  } finally {
+    document.body.inert = false;
   }
 
   const route = resolveInitialRoute(ctx.initialQuery);

@@ -123,7 +123,7 @@ export function calculateSubnet(ipOctets, bits) {
 }
 
 export function planMaskForHosts(requiredHosts) {
-  if (!Number.isFinite(requiredHosts) || requiredHosts <= 0) return null;
+  if (!Number.isInteger(requiredHosts) || requiredHosts <= 0) return null;
   if (requiredHosts > 4294967294) return null;
   if (requiredHosts === 1) {
     return { bits: 32, usable: 1, mask: "255.255.255.255" };
@@ -146,35 +146,26 @@ export function parseSmartIpText(raw) {
   const text = String(raw || "").trim();
   if (!text) return null;
 
-  const hexMatch = text.match(/^0x([0-9a-fA-F]{8})(?:\s*\/\s*(\d{1,2}))?$/);
-  if (hexMatch) {
-    const u32 = parseInt(hexMatch[1], 16) >>> 0;
-    const bits =
-      hexMatch[2] !== undefined ? parseBitsValue(hexMatch[2]) : null;
-    return { octets: uint32ToOctets(u32), bits };
+  const hex = text.match(/^0x([\da-f]{8})(?=\s|\/|$)/i);
+  const ip = hex || text.match(/(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/);
+  if (!ip) return null;
+  const octets = hex
+    ? uint32ToOctets(parseInt(hex[1], 16))
+    : ip[0].split(".").map(parseOctetValue);
+  if (octets.includes(null)) return null;
+
+  const suffix = text.slice(ip.index + ip[0].length).trimStart();
+  let bits = null;
+  if (suffix.startsWith("/")) {
+    const prefix = suffix.match(/^\/\s*(\d+)(?=$|[\s,;，；)\]])/);
+    if (!prefix) return null;
+    bits = parseBitsValue(prefix[1]);
+    if (bits === null) return null;
+  } else if (/^\d+\./.test(suffix)) {
+    const mask = suffix.split(/\s/)[0].split(".").map(parseOctetValue);
+    if (mask.length !== 4 || mask.includes(null)) return null;
+    bits = VALID_MASK_MAP.get(octetsToUint32(mask));
+    if (bits === undefined) return null;
   }
-
-  const cidrMatch = text.match(
-    /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\s*\/\s*(\d{1,2}))?/,
-  );
-  if (!cidrMatch) return null;
-
-  const octets = [1, 2, 3, 4].map((i) => parseOctetValue(cidrMatch[i]));
-  if (octets.some((v) => v === null)) return null;
-
-  let bits = cidrMatch[5] !== undefined ? parseBitsValue(cidrMatch[5]) : null;
-
-  if (bits === null) {
-    const rest = text.slice(cidrMatch.index + cidrMatch[0].length);
-    const maskMatch = rest.match(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})/);
-    if (maskMatch) {
-      const mOcts = [1, 2, 3, 4].map((i) => parseOctetValue(maskMatch[i]));
-      if (mOcts.every((v) => v !== null)) {
-        const mapped = VALID_MASK_MAP.get(octetsToUint32(mOcts));
-        if (mapped !== undefined) bits = mapped;
-      }
-    }
-  }
-
   return { octets, bits };
 }

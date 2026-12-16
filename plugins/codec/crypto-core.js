@@ -526,16 +526,16 @@ export function generateUuidV4(hyphens = true, upper = false) {
 let lastV7Ms = 0;
 let v7Seq = 0;
 export function generateUuidV7(hyphens = true, upper = false) {
-  let now = Date.now();
+  const now = Date.now();
   const b = randomBytes(16);
-  if (now === lastV7Ms) {
+  if (now <= lastV7Ms) {
     v7Seq = (v7Seq + 1) & 0x0fff;
-    if (v7Seq === 0) now++;
+    if (v7Seq === 0) lastV7Ms++;
   } else {
     lastV7Ms = now;
     v7Seq = ((b[6] & 0x0f) << 8) | b[7];
   }
-  const ts = BigInt(now);
+  const ts = BigInt(lastV7Ms);
   b[0] = Number((ts >> 40n) & 0xffn);
   b[1] = Number((ts >> 32n) & 0xffn);
   b[2] = Number((ts >> 24n) & 0xffn);
@@ -601,7 +601,9 @@ export const ExtraCodecs = {
         .join(" ");
     },
     decode(s) {
-      const clean = s.replace(/[^0-9a-fA-F]/g, "");
+      const invalid = s.search(/[^\da-fA-F\s,:-]/);
+      if (invalid !== -1) throw new Error(`第 ${invalid + 1} 个字符不是合法的十六进制字符`);
+      const clean = s.replace(/[\s,:-]/g, "");
       if (clean.length % 2 !== 0) throw new Error("Hex 字符长度必须为偶数");
       const bytes = new Uint8Array(clean.length / 2);
       for (let i = 0; i < bytes.length; i++) {

@@ -1,6 +1,6 @@
 {
   "name": "tao-plugins",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "Official plugin registry & packages for Tao Launcher",
   "license": "Apache-2.0",
@@ -9,6 +9,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
+    "test": "node --test",
     "verify": "node scripts/verify-plugins.mjs",
     "build": "node scripts/build-registry.mjs",
     "serve": "node scripts/serve-registry.mjs"

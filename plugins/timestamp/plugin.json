@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "com.tao.timestamp",
   "name": "时间戳转换",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "多精度 Unix 时间戳（秒/毫秒/微秒/纳秒）与多时区日期时间双向智能转换工具，支持日志批量可读化与时间间隔推算。",
   "author": "Tao",
   "category": "开发工具",

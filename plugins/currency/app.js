@@ -10,6 +10,9 @@ import {
   formatConvertedAmount,
   formatUnitRate,
   parseInitialCurrencyQuery,
+  removeCurrency,
+  quoteOrigin,
+  validRates,
 } from "./currencies.js";
 
 const STORAGE_KEY = "currency_state_v1";
@@ -47,6 +50,7 @@ let state = {
   pairTo: "CNY",
   catalogBase: "CNY",
   rates: buildFallbackRates(),
+  quotedCodes: [],
   updatedAt: 0,
   isLive: false,
   sourceName: "内置基准",
@@ -95,7 +99,10 @@ function hydrateState(saved) {
     state.catalogBase = saved.catalogBase;
   }
   if (saved.rates && typeof saved.rates.CNY === "number") {
-    state.rates = { ...state.rates, ...saved.rates };
+    const cached = validRates(saved.rates);
+    state.rates = { ...buildFallbackRates(), ...cached };
+    // v1 存档混有内置报价，无法确认来源时按参考价处理。
+    state.quotedCodes = saved.version === 2 ? Object.keys(cached) : [];
     state.updatedAt =
       typeof saved.updatedAt === "number" ? saved.updatedAt : 0;
     state.sourceName = saved.sourceName || "本地缓存";
@@ -106,14 +113,14 @@ function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const payload = {
-      version: 1,
+      version: 2,
       watchlist: state.watchlist,
       baseCode: state.baseCode,
       baseAmount: state.baseAmount,
       pairFrom: state.pairFrom,
       pairTo: state.pairTo,
       catalogBase: state.catalogBase,
-      rates: state.rates,
+      rates: Object.fromEntries(state.quotedCodes.map(code => [code, state.rates[code]])),
       updatedAt: state.updatedAt,
       sourceName: state.sourceName,
     };
@@ -147,13 +154,15 @@ function syncSelectValues() {
 
 function updateStatusUI() {
   rateDotEl.classList.toggle("is-offline", !state.isLive);
-  if (state.updatedAt > 0) {
+  if (state.updatedAt > 0 && state.quotedCodes.length) {
     const d = new Date(state.updatedAt);
     const pad = (n) => String(n).padStart(2, "0");
     const timeStr = `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(
       d.getHours(),
     )}:${pad(d.getMinutes())}`;
-    rateStatusTextEl.textContent = `${state.isLive ? "实时汇率" : "缓存汇率"} · ${timeStr}`;
+    const mixed = state.quotedCodes.length < CURRENCY_CATALOG.length;
+    const label = state.isLive ? "实时" : "缓存";
+    rateStatusTextEl.textContent = `${label}${mixed ? "及参考价" : "汇率"} · ${timeStr}`;
   } else {
     rateStatusTextEl.textContent = "离线参考基准汇率";
   }
@@ -162,6 +171,23 @@ function updateStatusUI() {
 /* =========================================================================
  * 左栏：自选多币种联动看板
  * ========================================================================= */
+function unitHint(code) {
+  if (code === state.baseCode) return "当前换算基准";
+  const unit = convertCurrency(1, state.baseCode, code, state.rates);
+  return `1 ${state.baseCode} = ${formatUnitRate(unit)} ${code} · ${quoteOrigin(state, state.baseCode, code)}`;
+}
+
+function unpin(code) {
+  if (!removeCurrency(state, code)) {
+    showToast("自选看板至少保留 2 种货币");
+    return;
+  }
+  activeEditingCode = null;
+  scheduleSave();
+  renderWatchlist();
+  renderCatalog();
+}
+
 function refreshWatchlistValuesOnly() {
   watchlistScrollerEl.querySelectorAll(".currency-row").forEach((rowEl) => {
     const code = rowEl.dataset.code;
@@ -180,14 +206,7 @@ function refreshWatchlistValuesOnly() {
       input.value = formatConvertedAmount(val, code);
     }
 
-    if (hint) {
-      if (code === state.baseCode) {
-        hint.textContent = "当前换算基准";
-      } else {
-        const unit = convertCurrency(1, state.baseCode, code, state.rates);
-        hint.textContent = `1 ${state.baseCode} = ${formatUnitRate(unit)} ${code}`;
-      }
-    }
+    if (hint && !input.classList.contains("is-error")) hint.textContent = unitHint(code);
   });
 }
 
@@ -208,12 +227,7 @@ function renderWatchlist() {
       code,
       state.rates,
     );
-    const unitText =
-      code === state.baseCode
-        ? "当前换算基准"
-        : `1 ${state.baseCode} = ${formatUnitRate(
-            convertCurrency(1, state.baseCode, code, state.rates),
-          )} ${code}`;
+    const unitText = unitHint(code);
 
     row.innerHTML = `
       <div class="cur-info" title="点击查看 ${meta.code} 汇率走势">
@@ -281,7 +295,11 @@ function renderWatchlist() {
 
     inputEl.addEventListener("input", () => {
       const evaluated = evalAmountExpr(inputEl.value);
-      if (evaluated !== null) {
+      inputEl.classList.toggle("is-error", evaluated === null);
+      row.querySelector('[data-action="copy"]').disabled = evaluated === null;
+      if (evaluated === null) {
+        row.querySelector(".cur-unit-hint").textContent = "算式无效，请检查数字和括号";
+      } else {
         state.baseCode = code;
         state.baseAmount = evaluated;
         refreshWatchlistValuesOnly();
@@ -298,6 +316,11 @@ function renderWatchlist() {
 
     inputEl.addEventListener("blur", () => {
       if (activeEditingCode === code) activeEditingCode = null;
+      if (inputEl.classList.contains("is-error")) {
+        inputEl.classList.remove("is-error");
+        row.querySelector('[data-action="copy"]').disabled = false;
+        showToast("算式无效，已恢复上次金额");
+      }
       refreshWatchlistValuesOnly();
     });
 
@@ -317,15 +340,7 @@ function renderWatchlist() {
       .querySelector('[data-action="remove"]')
       .addEventListener("click", (e) => {
         e.stopPropagation();
-        if (state.watchlist.length <= 2) {
-          showToast("自选看板至少保留 2 种货币");
-          return;
-        }
-        state.watchlist = state.watchlist.filter((c) => c !== code);
-        if (state.baseCode === code) state.baseCode = state.watchlist[0];
-        scheduleSave();
-        renderWatchlist();
-        renderCatalog();
+        unpin(code);
       });
 
     watchlistScrollerEl.appendChild(row);
@@ -416,7 +431,8 @@ function renderSvgSparkline(points, toCode) {
 async function renderDetailPanel() {
   const from = state.pairFrom;
   const to = state.pairTo;
-  detailPairLabelEl.textContent = `${from} / ${to}`;
+  const origin = quoteOrigin(state, from, to);
+  detailPairLabelEl.textContent = `${from} / ${to} · ${origin}`;
 
   const unitRate = convertCurrency(1, from, to, state.rates);
   const invRate = convertCurrency(1, to, from, state.rates);
@@ -457,8 +473,8 @@ async function renderDetailPanel() {
     renderSvgSparkline(points, to);
   } else {
     chartMinMaxEl.textContent = "该币种对暂无欧洲央行历史日线";
-    chartHoverPointEl.textContent = "实时即期换算正常可用";
-    chartWrapEl.innerHTML = `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--tao-text-muted);font-size:12px;">当前货币对提供实时即期汇率与下方速查表</div>`;
+    chartHoverPointEl.textContent = `当前使用${quoteOrigin(state, from, to)}汇率`;
+    chartWrapEl.innerHTML = `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--tao-text-muted);font-size:12px;">暂无走势图，可查看下方换算速查表</div>`;
   }
 }
 
@@ -497,7 +513,7 @@ function renderCatalog() {
         </div>
       </div>
       <div class="catalog-rate-col">
-        <span class="catalog-rate-val">1 ${c.code} = ${formatUnitRate(rateToBase)} ${base}</span>
+        <span class="catalog-rate-val">1 ${c.code} = ${formatUnitRate(rateToBase)} ${base} · ${quoteOrigin(state, c.code, base)}</span>
         <span class="catalog-rate-inv">1 ${base} = ${formatUnitRate(rateFromBase)} ${c.code}</span>
       </div>
       <button class="star-btn ${isPinned ? "is-pinned" : ""}" type="button">
@@ -515,11 +531,8 @@ function renderCatalog() {
 
     card.querySelector(".star-btn").addEventListener("click", () => {
       if (pinnedSet.has(c.code)) {
-        if (state.watchlist.length <= 2) {
-          showToast("自选看板至少保留 2 种货币");
-          return;
-        }
-        state.watchlist = state.watchlist.filter((x) => x !== c.code);
+        unpin(c.code);
+        return;
       } else {
         state.watchlist.push(c.code);
         showToast(`已将 ${c.name} (${c.code}) 加入自选看板`);
@@ -601,7 +614,8 @@ async function syncRates(manual = false) {
   rateStatusTextEl.textContent = "正在更新汇率…";
   try {
     const live = await fetchLiveUsdRates(isHostConnected);
-    state.rates = live.rates;
+    state.quotedCodes = Object.keys(live.rates);
+    state.rates = { ...buildFallbackRates(), ...live.rates };
     state.updatedAt = live.updatedAt;
     state.isLive = true;
     state.sourceName = live.source;
@@ -610,11 +624,14 @@ async function syncRates(manual = false) {
     refreshWatchlistValuesOnly();
     renderCatalog();
     void renderDetailPanel();
-    if (manual) showToast(`已同步最新汇率 (${live.source})`);
+    if (manual) showToast(`已更新 ${state.quotedCodes.length} 种货币 (${live.source})`);
   } catch {
     state.isLive = false;
     updateStatusUI();
-    if (manual) showToast("实时源暂不可用，已使用本地缓存汇率");
+    refreshWatchlistValuesOnly();
+    renderCatalog();
+    void renderDetailPanel();
+    if (manual) showToast(state.quotedCodes.length ? "实时源暂不可用，已使用缓存" : "实时源暂不可用，已使用参考价");
   }
 }
 
@@ -646,7 +663,11 @@ void (async () => {
     // ignore
   }
 
-  // 支持从 Tao 搜索框携带 '汇率 25000 jpy' / '199 usd' 直接定位换算
+  if (!state.watchlist.includes(state.baseCode)) {
+    const next = state.watchlist[0];
+    state.baseAmount = convertCurrency(state.baseAmount, state.baseCode, next, state.rates);
+    state.baseCode = next;
+  }
   const parsedQuery = parseInitialCurrencyQuery(ctx.initialQuery);
   if (parsedQuery) {
     if (!state.watchlist.includes(parsedQuery.fromCode)) {
@@ -656,11 +677,14 @@ void (async () => {
     state.baseAmount = parsedQuery.amount;
     state.pairFrom = parsedQuery.fromCode;
     state.pairTo = parsedQuery.toCode;
+  } else if (/\d.+(?:\bto\b|\bin\b|->|转|换)\s*\S+/i.test(ctx.initialQuery)) {
+    showToast("未识别金额或目标币种，请检查换算表达式");
   }
 
   syncSelectValues();
   updateStatusUI();
   renderWatchlist();
   renderCatalog();
+  void renderDetailPanel();
   void syncRates(false);
 })();

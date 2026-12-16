@@ -59,7 +59,6 @@ export function buildFallbackRates() {
  */
 export function evalAmountExpr(raw) {
   const clean = String(raw || "")
-    .replace(/,/g, "")
     .replace(/×/g, "*")
     .replace(/÷/g, "/")
     .replace(/（/g, "(")
@@ -67,10 +66,14 @@ export function evalAmountExpr(raw) {
     .trim();
   if (!clean) return 0;
 
-  if (!/^[0-9.+\-*/()\s]+$/.test(clean)) return null;
-
-  const tokens = clean.match(/\d+(?:\.\d+)?|\.\d+|[+\-*/()]/g);
-  if (!tokens) return null;
+  // 逐个匹配，禁止跳过残缺的小数点或错误的金额分组。
+  const tokens = [];
+  const token = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+|[+\-*/()]|\s+/y;
+  for (let i = 0; i < clean.length; i = token.lastIndex) {
+    const m = token.exec(clean);
+    if (!m) return null;
+    if (m[0].trim()) tokens.push(m[0].replace(/,/g, ""));
+  }
 
   let pos = 0;
   const peek = () => tokens[pos] || null;
@@ -106,7 +109,7 @@ export function evalAmountExpr(raw) {
     if (peek() === "(") {
       consume();
       const inner = parseAdd();
-      if (peek() === ")") consume();
+      if (consume() !== ")") return NaN;
       return inner;
     }
     const tok = consume();
@@ -125,6 +128,24 @@ export function convertCurrency(amount, fromCode, toCode, usdRates) {
   const toRate = usdRates[toCode];
   if (!fromRate || !toRate) return 0;
   return (amount / fromRate) * toRate;
+}
+
+export function removeCurrency(state, code) {
+  const watchlist = state.watchlist.filter(c => c !== code);
+  if (watchlist.length < 2) return false;
+  if (!watchlist.includes(state.baseCode)) {
+    const next = watchlist[0];
+    state.baseAmount = convertCurrency(state.baseAmount, state.baseCode, next, state.rates);
+    state.baseCode = next;
+  }
+  state.watchlist = watchlist;
+  return true;
+}
+
+export function quoteOrigin(state, from, to) {
+  const available = code => code === "USD" || state.quotedCodes.includes(code);
+  if (!available(from) || !available(to)) return "参考";
+  return state.isLive ? "实时" : "缓存";
 }
 
 export function formatConvertedAmount(val, code) {
@@ -181,13 +202,13 @@ export function parseInitialCurrencyQuery(query) {
   if (!q) return null;
 
   const m = q.match(
-    /^([0-9][0-9,.]*)\s*([A-Za-z\u4e00-\u9fff]+)(?:\s*(?:to|in|->|转|换)\s*([A-Za-z\u4e00-\u9fff]+))?$/i,
+    /^([0-9][0-9,.]*)\s*([A-Za-z\u4e00-\u9fff]+?)(?:\s*(?:to|in|->|转|换)\s*([A-Za-z\u4e00-\u9fff]+))?$/i,
   );
   if (m) {
-    const amount = Number(m[1].replace(/,/g, ""));
+    const amount = evalAmountExpr(m[1]);
     const fromCode = resolveCurrencyToken(m[2]);
     const toCode = m[3] ? resolveCurrencyToken(m[3]) : null;
-    if (Number.isFinite(amount) && amount >= 0 && fromCode) {
+    if (Number.isFinite(amount) && amount >= 0 && fromCode && (!m[3] || toCode)) {
       return {
         amount,
         fromCode,
@@ -242,6 +263,16 @@ async function httpGetJson(url, timeoutMs = 4500, useHostFetch = true) {
   }
 }
 
+// 只保留数据源实际返回且有效的报价，不把内置参考价写入在线快照。
+export function validRates(rates) {
+  const result = { USD: 1 };
+  for (const { code } of CURRENCY_CATALOG) {
+    const value = rates?.[code] ?? rates?.[code.toLowerCase()];
+    if (code !== "USD" && Number.isFinite(value) && value > 0) result[code] = value;
+  }
+  return result;
+}
+
 /**
  * 三级免密钥权威汇率源自动容灾拉取
  */
@@ -253,9 +284,10 @@ export async function fetchLiveUsdRates(useHostFetch = true) {
       4200,
       useHostFetch,
     );
-    if (data?.rates && typeof data.rates.CNY === "number") {
+    const rates = validRates(data?.rates);
+    if (rates.CNY) {
       return {
-        rates: { ...buildFallbackRates(), ...data.rates, USD: 1 },
+        rates,
         updatedAt:
           (data.time_last_update_unix || Math.floor(Date.now() / 1000)) * 1000,
         source: "ExchangeRate-API",
@@ -272,13 +304,10 @@ export async function fetchLiveUsdRates(useHostFetch = true) {
       4500,
       useHostFetch,
     );
-    if (data?.usd && typeof data.usd.cny === "number") {
-      const upperRates = buildFallbackRates();
-      for (const [k, v] of Object.entries(data.usd)) {
-        if (typeof v === "number") upperRates[k.toUpperCase()] = v;
-      }
+    const rates = validRates(data?.usd);
+    if (rates.CNY) {
       return {
-        rates: upperRates,
+        rates,
         updatedAt: Date.now(),
         source: "Currency-CDN",
       };
@@ -293,9 +322,10 @@ export async function fetchLiveUsdRates(useHostFetch = true) {
     4500,
     useHostFetch,
   );
-  if (data?.rates && typeof data.rates.CNY === "number") {
+  const rates = validRates(data?.rates);
+  if (rates.CNY) {
     return {
-      rates: { ...buildFallbackRates(), ...data.rates, USD: 1 },
+      rates,
       updatedAt: Date.now(),
       source: "ECB Frankfurter",
     };

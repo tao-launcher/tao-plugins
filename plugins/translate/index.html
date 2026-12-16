@@ -86,7 +86,7 @@
             id="source-input"
             class="source-textarea"
             spellcheck="false"
-            placeholder="输入单词（自动查英美音标与真人发音）或粘贴短语/长文档（Enter 立即翻译，Shift+Enter 换行）…"
+            placeholder="输入单词（自动查音标和释义，支持系统朗读）或粘贴短语/长文档（Enter 立即翻译，Shift+Enter 换行）…"
           ></textarea>
 
           <div class="input-footer">
@@ -134,7 +134,7 @@
 
           <div id="result-scroller" class="result-scroller">
             <div class="empty-placeholder">
-              输入单词（展示音标、词性与真人发音）或短语/长文档（纯净译文 + 语音朗读）…
+              输入单词（展示音标、词性与系统朗读）或短语/长文档（纯净译文 + 语音朗读）…
             </div>
           </div>
         </section>
@@ -268,7 +268,7 @@
             </div>
 
             <div class="detected-lang-tag">
-              提示：无论选择哪种翻译引擎，当输入为单个单词时均会自动并发查询词典音标与英/美真人发音。所有密钥仅保存在本机存储中。
+              所有引擎在单词模式下都会向有道词典或 FreeDict 查询释义和音标。Tao 内使用系统合成语音。密钥仅保存在本机。
             </div>
           </div>
           <div class="modal-foot">

@@ -364,6 +364,11 @@
   font-weight: 600;
 }
 
+.detect-badge.is-error {
+  color: var(--tao-danger-text);
+  background: var(--tao-danger-bg);
+}
+
 .cal-meta-bar {
   display: flex;
   align-items: center;

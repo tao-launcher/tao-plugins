@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "com.tao.currency",
   "name": "汇率换算",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "多币种实时联动汇率换算与牌价速查工具，支持框内四则算式、近 30 日汇率走势曲线、全球 38+ 货币搜索及离线缓存兜底。",
   "author": "Tao",
   "category": "效率工具",

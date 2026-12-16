@@ -33,6 +33,9 @@ jobs:
             echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Run plugin tests
+        run: node --test
+
       - name: Verify plugins
         run: npm run verify
 

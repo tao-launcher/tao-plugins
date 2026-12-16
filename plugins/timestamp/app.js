@@ -52,8 +52,6 @@ const toastEl = document.getElementById("toast");
 
 let isHostConnected = false;
 let currentTz = "Asia/Shanghai";
-let currentEpochMs = Date.now();
-let currentSubNs = 0n;
 let isLiveRunning = true;
 let saveTimer = null;
 let toastTimer = null;
@@ -183,6 +181,7 @@ function syncStepperFields(epochMs) {
 
 function renderRightOutputs(epochMs, subNs, kindLabel) {
   omniInputEl.classList.remove("is-error");
+  detectTypeBadgeEl.classList.remove("is-error");
   detectTypeBadgeEl.textContent = kindLabel;
 
   const parts = getZonedParts(epochMs, currentTz);
@@ -194,6 +193,7 @@ function renderRightOutputs(epochMs, subNs, kindLabel) {
   const msVal = String(epochMs);
   const usBig = BigInt(epochMs) * 1000n + subNs / 1000n;
   const nsBig = BigInt(epochMs) * 1000000n + subNs;
+  const isoOptions = { withMs: true, iso: true, subNs };
 
   const rows = [
     { name: "秒级 (10位 s)", val: secVal },
@@ -207,9 +207,9 @@ function renderRightOutputs(epochMs, subNs, kindLabel) {
     },
     {
       name: "ISO 8601 (基准)",
-      val: formatInZone(epochMs, currentTz, { withMs: true, iso: true }),
+      val: formatInZone(epochMs, currentTz, isoOptions),
     },
-    { name: "ISO 8601 (UTC)", val: new Date(epochMs).toISOString() },
+    { name: "ISO 8601 (UTC)", val: formatInZone(epochMs, "UTC", isoOptions) },
     { name: "GMT / HTTP 头", val: new Date(epochMs).toUTCString() },
   ];
 
@@ -243,23 +243,25 @@ function renderRightOutputs(epochMs, subNs, kindLabel) {
 
 function applyParsedState(parsed, updateStepper = true) {
   if (!parsed || !Number.isFinite(parsed.epochMs)) {
-    omniInputEl.classList.add("is-error");
-    detectTypeBadgeEl.textContent = "无法识别的时间格式";
+    const empty = updateStepper && !omniInputEl.value.trim();
+    omniInputEl.classList.toggle("is-error", !empty);
+    detectTypeBadgeEl.classList.toggle("is-error", !empty);
+    detectTypeBadgeEl.textContent = empty ? "等待输入" : "时间无效或不存在";
+    formatsListEl.replaceChildren();
+    worldGridEl.replaceChildren();
+    calDetailTextEl.textContent = "";
+    relTimeTextEl.textContent = "";
+    if (updateStepper) {
+      for (const field of Object.values(partInputs)) field.value = "";
+    }
     return;
   }
-  currentEpochMs = parsed.epochMs;
-  currentSubNs = parsed.subNs || 0n;
-  if (updateStepper) syncStepperFields(currentEpochMs);
-  renderRightOutputs(currentEpochMs, currentSubNs, parsed.kindLabel);
+  if (updateStepper) syncStepperFields(parsed.epochMs);
+  renderRightOutputs(parsed.epochMs, parsed.subNs ?? 0n, parsed.kindLabel);
 }
 
 omniInputEl.addEventListener("input", () => {
-  const raw = omniInputEl.value.trim();
-  if (!raw) {
-    omniInputEl.classList.remove("is-error");
-    return;
-  }
-  applyParsedState(parseSmartTimeInput(raw, currentTz), true);
+  applyParsedState(parseSmartTimeInput(omniInputEl.value, currentTz));
 });
 
 document.getElementById("btn-now-omni").addEventListener("click", () => {
@@ -273,7 +275,7 @@ document.getElementById("btn-now-omni").addEventListener("click", () => {
 
 document.getElementById("btn-clear-omni").addEventListener("click", () => {
   omniInputEl.value = "";
-  omniInputEl.classList.remove("is-error");
+  applyParsedState(null);
   omniInputEl.focus();
 });
 
@@ -291,22 +293,17 @@ document
 
 Object.values(partInputs).forEach((inp) => {
   inp.addEventListener("input", () => {
-    const y = Number(partInputs.year.value);
-    const m = Number(partInputs.month.value);
-    const d = Number(partInputs.day.value);
-    if (!y || !m || !d) return;
-    const nextMs = zonedPartsToEpochMs(
-      {
-        year: y,
-        month: m,
-        day: d,
-        hour: Number(partInputs.hour.value) || 0,
-        minute: Number(partInputs.minute.value) || 0,
-        second: Number(partInputs.second.value) || 0,
-        ms: Number(partInputs.ms.value) || 0,
-      },
+    const fields = Object.entries(partInputs);
+    const valid = fields.every(([, field]) => field.value !== "" && field.validity.valid);
+    const nextMs = valid ? zonedPartsToEpochMs(
+      Object.fromEntries(fields.map(([name, field]) => [name, Number(field.value)])),
       currentTz,
-    );
+    ) : NaN;
+    if (!Number.isFinite(nextMs)) {
+      omniInputEl.value = "";
+      applyParsedState(null, false);
+      return;
+    }
     omniInputEl.value = formatInZone(nextMs, currentTz, {
       withMs: Number(partInputs.ms.value) > 0,
     });
@@ -321,14 +318,7 @@ tzSelectEl.addEventListener("change", () => {
   currentTz = tzSelectEl.value;
   scheduleSave();
   tickLiveClock();
-  const raw = omniInputEl.value.trim();
-  const reparsed = raw ? parseSmartTimeInput(raw, currentTz) : null;
-  if (reparsed) {
-    applyParsedState(reparsed, true);
-  } else {
-    syncStepperFields(currentEpochMs);
-    renderRightOutputs(currentEpochMs, currentSubNs, "时区切换");
-  }
+  applyParsedState(parseSmartTimeInput(omniInputEl.value, currentTz));
   runBatchConvert();
   runDiffCalc();
   runDateMathCalc();
@@ -386,7 +376,7 @@ function runDiffCalc() {
       "请输入有效的起始与结束时间（支持任意时间戳或日期格式）";
     return;
   }
-  const span = formatDurationSpan(b.epochMs - a.epochMs);
+  const span = formatDurationSpan(b.epochMs - a.epochMs, b.subNs - a.subNs);
   diffOutputEl.innerHTML = [
     `<div>精确间隔：<strong>${span.exact}</strong></div>`,
     `<div>总计天数：${span.totalDays} 天 · 总小时：${span.totalHours} 小时</div>`,
@@ -397,12 +387,16 @@ function runDiffCalc() {
 function runDateMathCalc() {
   const base = parseSmartTimeInput(calcBaseEl.value, currentTz);
   const amt = Number(calcAmountEl.value);
-  if (!base || !Number.isFinite(amt)) {
+  if (!base || !calcAmountEl.value.trim() || !Number.isFinite(amt)) {
     calcOutputEl.textContent = "请输入有效的基准时间与偏移数量";
     return;
   }
   const delta = Number(calcOpEl.value) * amt * Number(calcUnitEl.value);
-  const targetMs = base.epochMs + delta;
+  const targetMs = base.epochMs + Math.round(delta);
+  if (!Number.isFinite(new Date(targetMs).getTime())) {
+    calcOutputEl.textContent = "目标时间超出范围";
+    return;
+  }
   const dtStr = formatInZone(targetMs, currentTz);
   const secStr = String(Math.floor(targetMs / 1000));
   calcOutputEl.innerHTML = [

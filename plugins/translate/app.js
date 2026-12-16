@@ -1,3 +1,4 @@
+import { createWriter, flushOnEscape, openDocument } from "./storage.js";
 import { tao } from "./sdk.js";
 import {
   LANG_NAMES,
@@ -16,7 +17,7 @@ import {
 
 const STORAGE_KEY = "translate_state_v1";
 const LOCAL_FALLBACK_KEY = "com.tao.translate.fallback_v1";
-const MAX_DRAFT_SAVE_LEN = 16_000;
+const SETTINGS_KEY = "translate_config_v1";
 
 const sourceInputEl = document.getElementById("source-input");
 const sourceLangEl = document.getElementById("source-lang");
@@ -49,7 +50,8 @@ let currentTransText = "";
 let currentDetectedSrc = "en";
 let currentResolvedTarget = "zh-CN";
 let debounceTimer = null;
-let saveTimer = null;
+let contentDocument;
+let settingsReady = false;
 let toastTimer = null;
 let requestSeq = 0;
 
@@ -87,30 +89,22 @@ function scheduleEscapeGuardRefresh() {
   setTimeout(syncEscapeGuard, 0);
 }
 
+const writer = createWriter(async () => {
+  const data = {
+    version: 2,
+    sourceLang: sourceLangEl.value,
+    targetLang: targetLangEl.value,
+    draft: sourceInputEl.value,
+    history: historyList.slice(0, 30),
+  };
+  if (isHostConnected) await contentDocument.save(JSON.stringify(data));
+  else localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify({ ...data, config }));
+}, () => showToast("草稿及历史保存失败"));
+flushOnEscape(writer, () => tao.ui.close());
+
 function scheduleSave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const payload = {
-      version: 1,
-      config,
-      sourceLang: sourceLangEl.value,
-      targetLang: targetLangEl.value,
-      draft:
-        sourceInputEl.value.length <= MAX_DRAFT_SAVE_LEN
-          ? sourceInputEl.value
-          : "",
-      history: historyList.slice(0, 30),
-    };
-    if (isHostConnected) {
-      void tao.storage.setJSON(STORAGE_KEY, payload).catch(() => {});
-    } else {
-      try {
-        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(payload));
-      } catch {
-        // ignore quota error
-      }
-    }
-  }, 200);
+  if (isHostConnected && !contentDocument) return;
+  void writer.schedule();
 }
 
 function hydrateState(saved) {
@@ -176,23 +170,47 @@ function updateProviderLabel() {
 /* =========================================================================
  * 核心翻译执行与单词 / 文档模式差异化渲染
  * ========================================================================= */
+const copyDst = document.getElementById("btn-copy-dst");
+const speakDst = document.getElementById("btn-speak-dst");
+
+function invalidateTranslation() {
+  clearTimeout(debounceTimer);
+  requestSeq++;
+  if (isSpeechPlaying()) stopAllSpeech();
+  currentTransText = "";
+  currentDetectedSrc = "";
+  currentResolvedTarget = "";
+  copyDst.disabled = speakDst.disabled = true;
+  charCountEl.textContent = `${sourceInputEl.value.length} 字符`;
+  resultScrollerEl.replaceChildren();
+}
+
+function showIdle() {
+  invalidateTranslation();
+  const hasText = !!sourceInputEl.value.trim();
+  modeBadgeEl.textContent = hasText ? "等待翻译" : "等待输入";
+  modeBadgeEl.className = "mode-badge is-doc";
+  detectedLangEl.textContent = hasText ? "按 Enter 发送当前内容" : "单词词典 · 短语/文档翻译";
+  const hint = document.createElement("div");
+  hint.className = "empty-placeholder";
+  hint.textContent = hasText
+    ? "点击翻译或按 Enter 获取译文"
+    : "输入单词查看音标和释义，或粘贴文档进行翻译";
+  resultScrollerEl.appendChild(hint);
+}
+
 async function executeTranslation(persistDraft = true) {
   const raw = sourceInputEl.value;
-  charCountEl.textContent = `${raw.length} 字符`;
   if (persistDraft) scheduleSave();
-
   const classified = classifyInputKind(raw);
-  if (classified.kind === "empty") {
-    currentTransText = "";
-    modeBadgeEl.textContent = "等待输入";
-    modeBadgeEl.className = "mode-badge is-doc";
-    detectedLangEl.textContent = "单词自动附带音标发音，短语/文档纯净对照翻译";
-    resultScrollerEl.innerHTML =
-      '<div class="empty-placeholder">输入单词（展示音标、词性与真人发音）或粘贴短语/长文档（纯净译文 + 语音朗读）…</div>';
+  if (classified.kind === "empty") return showIdle();
+  invalidateTranslation();
+  if (isHostConnected && !settingsReady) {
+    detectedLangEl.textContent = "请先确认并保存引擎设置";
     return;
   }
 
-  const seq = ++requestSeq;
+  const seq = requestSeq;
   const sl = sourceLangEl.value;
   const tl = resolveTargetLanguage(
     classified.queryText,
@@ -225,6 +243,7 @@ async function executeTranslation(persistDraft = true) {
 
     if (seq !== requestSeq) return;
 
+    if (!transRes.translated) throw new Error("未获取到有效译文");
     currentTransText = transRes.translated;
     currentDetectedSrc = transRes.detectedLang;
     currentResolvedTarget = transRes.targetLang;
@@ -255,8 +274,10 @@ async function executeTranslation(persistDraft = true) {
     } else {
       renderDocumentResult(classified, transRes);
     }
+    copyDst.disabled = speakDst.disabled = false;
   } catch (err) {
     if (seq !== requestSeq) return;
+    currentTransText = "";
     detectedLangEl.textContent = "请求失败";
     resultScrollerEl.innerHTML = `<div class="error-banner">${escapeHtml(
       err instanceof Error ? err.message : String(err),
@@ -300,12 +321,12 @@ function renderWordResult(
   if (speakWord) {
     html += `
       <button class="voice-btn" type="button" data-word-voice="uk" data-word="${escapeHtml(speakWord)}" data-audio="${escapeHtml(enDict?.ukAudio || "")}">
-        <span>🇬🇧 英</span>
+        <span>🇬🇧 英${isHostConnected ? " · 合成" : ""}</span>
         ${ukIpa ? `<span class="phonetic-text">${escapeHtml(ukIpa)}</span>` : ""}
         <span>🔊</span>
       </button>
       <button class="voice-btn" type="button" data-word-voice="us" data-word="${escapeHtml(speakWord)}" data-audio="${escapeHtml(enDict?.usAudio || "")}">
-        <span>🇺🇸 美</span>
+        <span>🇺🇸 美${isHostConnected ? " · 合成" : ""}</span>
         ${usIpa ? `<span class="phonetic-text">${escapeHtml(usIpa)}</span>` : ""}
         <span>🔊</span>
       </button>
@@ -377,7 +398,12 @@ function renderWordResult(
       const word = btn.dataset.word;
       const accent = btn.dataset.wordVoice;
       const customAudio = btn.dataset.audio ? [btn.dataset.audio] : [];
-      playWordPronunciation(word, accent, customAudio, btn, showToast);
+      if (isHostConnected) {
+        // Tao v1 仅提供文本网络响应，宿主不允许直接播放远程媒体。
+        toggleSpeakText(word, accent === "uk" ? "en-GB" : "en-US", btn, showToast);
+      } else {
+        playWordPronunciation(word, accent, customAudio, btn, showToast);
+      }
     });
   });
 
@@ -405,9 +431,11 @@ function renderDocumentResult(classified, transRes) {
  * 交互事件与模态框控制
  * ========================================================================= */
 function scheduleTranslate(delay = 420) {
-  clearTimeout(debounceTimer);
-  charCountEl.textContent = `${sourceInputEl.value.length} 字符`;
-  debounceTimer = setTimeout(() => void executeTranslation(true), delay);
+  scheduleSave();
+  if (!sourceInputEl.value.trim()) return showIdle();
+  invalidateTranslation();
+  detectedLangEl.textContent = "等待翻译…";
+  debounceTimer = setTimeout(() => void executeTranslation(false), delay);
 }
 
 sourceInputEl.addEventListener("input", () => scheduleTranslate(420));
@@ -516,24 +544,41 @@ settingsModalEl.addEventListener("click", (e) => {
   if (e.target === settingsModalEl) closeSettingsModal();
 });
 
-document.getElementById("btn-save-settings").addEventListener("click", () => {
-  config.provider = cfgProviderEl.value;
-  config.oaBase = document.getElementById("cfg-oa-base").value.trim();
-  config.oaKey = document.getElementById("cfg-oa-key").value.trim();
-  config.oaModel = document.getElementById("cfg-oa-model").value.trim();
-  config.bdAppid = document.getElementById("cfg-bd-appid").value.trim();
-  config.bdSecret = document.getElementById("cfg-bd-secret").value.trim();
-  config.ydKey = document.getElementById("cfg-yd-key").value.trim();
-  config.ydSecret = document.getElementById("cfg-yd-secret").value.trim();
-  config.dlKey = document.getElementById("cfg-dl-key").value.trim();
-  updateProviderLabel();
-  closeSettingsModal();
-  scheduleSave();
-  showToast("翻译引擎配置已保存");
-  void executeTranslation(false);
+const saveSettingsButton = document.getElementById("btn-save-settings");
+saveSettingsButton.addEventListener("click", async () => {
+  const next = {
+    provider: cfgProviderEl.value,
+    oaBase: document.getElementById("cfg-oa-base").value.trim(),
+    oaKey: document.getElementById("cfg-oa-key").value.trim(),
+    oaModel: document.getElementById("cfg-oa-model").value.trim(),
+    bdAppid: document.getElementById("cfg-bd-appid").value.trim(),
+    bdSecret: document.getElementById("cfg-bd-secret").value.trim(),
+    ydKey: document.getElementById("cfg-yd-key").value.trim(),
+    ydSecret: document.getElementById("cfg-yd-secret").value.trim(),
+    dlKey: document.getElementById("cfg-dl-key").value.trim(),
+  };
+  saveSettingsButton.disabled = true;
+  try {
+    if (isHostConnected) {
+      await tao.storage.setJSON(SETTINGS_KEY, next);
+    } else {
+      const data = JSON.parse(localStorage.getItem(LOCAL_FALLBACK_KEY) || "{}");
+      localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify({ ...data, config: next }));
+    }
+    config = next;
+    settingsReady = true;
+    updateProviderLabel();
+    closeSettingsModal();
+    showIdle();
+    showToast("翻译引擎配置已保存");
+  } catch {
+    showToast("配置保存失败，未更换翻译引擎");
+  } finally {
+    saveSettingsButton.disabled = false;
+  }
 });
 
-/* 历史记录模态框 */
+/* 历史记录 */
 function closeHistoryModal() {
   historyModalEl.classList.remove("is-open");
   scheduleEscapeGuardRefresh();
@@ -622,26 +667,34 @@ try {
 }
 
 updateProviderLabel();
-sourceInputEl.focus();
-void executeTranslation(false);
+showIdle();
+if (window.parent !== window) document.body.inert = true;
+else sourceInputEl.focus();
 
 void (async () => {
   const ctx = await tao.ready();
   isHostConnected = true;
-
   try {
-    const saved = await tao.storage.getJSON(STORAGE_KEY);
-    if (saved) hydrateState(saved);
+    const doc = await openDocument(tao.storage, STORAGE_KEY);
+    const saved = JSON.parse(doc.value);
+    hydrateState(saved);
+    const storedConfig = await tao.storage.getJSON(SETTINGS_KEY);
+    if (storedConfig) config = { ...config, ...storedConfig };
+    // 先确认旧配置已经独立保存，再从草稿中移除。
+    else if (saved?.config) await tao.storage.setJSON(SETTINGS_KEY, config);
+    contentDocument = doc;
+    settingsReady = true;
+    if (saved?.config) scheduleSave();
   } catch {
-    // ignore
+    showToast("存储读取失败，已暂停自动翻译及保存");
+  } finally {
+    document.body.inert = false;
   }
 
-  const queryPayload = extractInitialQueryPayload(ctx.initialQuery);
-  if (queryPayload) {
-    sourceInputEl.value = queryPayload;
-  }
-
+  const query = extractInitialQueryPayload(ctx.initialQuery);
+  if (query) sourceInputEl.value = query;
   updateProviderLabel();
   sourceInputEl.focus();
-  void executeTranslation(Boolean(queryPayload));
+  if (query && settingsReady) void executeTranslation(true);
+  else showIdle();
 })();

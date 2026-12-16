@@ -233,15 +233,14 @@ export function normalizeFormula(raw) {
   s = s.replace(/#(\d+)\s*:\s*#(\d+)/g, (_, aStr, bStr) => {
     const a = parseInt(aStr, 10);
     const b = parseInt(bStr, 10);
+    if (![a, b].every(n => Number.isSafeInteger(n) && n > 0)) {
+      throw new CalcError("REF", "行号必须是有效的正整数");
+    }
     if (Math.abs(b - a) > 300) {
       throw new CalcError("RANGE", "行号区间跨度过大");
     }
     const step = a <= b ? 1 : -1;
-    const items = [];
-    for (let i = a; step > 0 ? i <= b : i >= b; i += step) {
-      items.push(`#${i}`);
-    }
-    return items.join(",");
+    return Array.from({ length: Math.abs(b - a) + 1 }, (_, n) => `#${a + n * step}`).join(",");
   });
 
   // 行首二元续算符（* / ^）自动续接上一行 ans（保留 -500 作为独立负数）
@@ -273,11 +272,8 @@ export function tokenize(input) {
         match = slice.match(
           /^\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![0-9])/,
         );
-      } else {
-        match = slice.match(
-          /^\d{1,3}(?:,\d{3})+\.\d+(?:[eE][+-]?\d+)?(?![0-9])/,
-        );
       }
+      // 函数参数之间的逗号始终分隔参数，分组数字可用 1_000。
       if (!match) {
         match = slice.match(
           /^(?:\d+(?:_\d+)*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/,
@@ -498,8 +494,11 @@ export function evaluateExpression(rawExpr, context) {
   return {
     status: "ok",
     decimal: value,
-    formatted: BigDec.format(value, { grouping: true }),
-    rawText: BigDec.format(value, { grouping: false }),
+    formatted: BigDec.format(value, {
+      maxDecimals: value.s !== 0n && BigDec.abs(value).s < 10n ** BigInt(SCALE_DIGITS - DISPLAY_DECIMALS)
+        ? SCALE_DIGITS : DISPLAY_DECIMALS,
+    }),
+    rawText: BigDec.format(value, { grouping: false, maxDecimals: SCALE_DIGITS }),
   };
 }
 
@@ -665,7 +664,7 @@ export function parseMultilinePaste(clipText) {
     .map((l) => l.trim())
     .filter((l) => l && !/^【.*】$/.test(l));
 
-  if (rawLines.length < 2) return null;
+  if (!rawLines.length || (rawLines.length === 1 && !/^【.*】\r?\n/.test(clipText.trim()))) return null;
 
   return rawLines.map((line) => {
     let note = "";

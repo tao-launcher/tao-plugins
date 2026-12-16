@@ -22,7 +22,7 @@ tao-plugins/
 │       ├── sdk.js             # Tao v1 零依赖官方 SDK
 │       ├── json-core.js       # JSON 排版与转义
 │       └── app.js
-├── tests/json-format.test.mjs # JSON 格式化插件回归测试
+├── tests/                     # 插件逻辑、存储恢复、翻译交互及构建回归测试
 ├── scripts/
 │   ├── lib/manifest.mjs       # 清单与资源安全校验
 │   ├── lib/zip.mjs            # 零依赖确定性 .tao (PKZIP 2.0) 打包器
@@ -38,13 +38,20 @@ tao-plugins/
 
 | 插件 | ID | 版本 | 权限 | 说明 |
 |---|---|---|---|---|
-| 计算稿纸 | `com.tao.calc-pad` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出 |
-| 编码与哈希 | `com.tao.codec` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | 集 Base64 双向编解码、MD5/SHA1/SHA256/SHA512/HMAC、UUID v4/v7 生成、URL/Unicode/Hex 与 JWT 解码于一体 |
-| 汇率换算 | `com.tao.currency` | `1.0.0` | `storage`, `clipboard.write`, `network` | 多币种实时联动汇率换算与牌价速查，支持框内算式、近 30 日汇率走势图、全球 38+ 货币搜索与离线缓存 |
-| JSON 格式化 | `com.tao.json-format` | `1.3.0` | `storage`, `clipboard.read`, `clipboard.write` | 在同一编辑框内格式化、压缩、校验 JSON 并逐层增减转义，支持自动调节窗口高度、撤销、重做与本地草稿 |
-| 子网掩码计算器 | `com.tao.subnet-calc` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write` | IPv4 子网掩码与 CIDR 计算器，支持可用网段/广播地址计算、掩码十进制/十六进制双向转换与主机容量规划 |
-| 时间戳转换 | `com.tao.timestamp` | `1.0.1` | `storage`, `clipboard.read`, `clipboard.write` | 多精度 Unix 时间戳（s/ms/μs/ns）与多时区日期时间双向转换，支持日志批量可读化与时间间隔推算 |
-| 词典与翻译 | `com.tao.translate` | `1.0.0` | `storage`, `clipboard.read`, `clipboard.write`, `network` | 左右双栏智能词典与长文翻译，单词带英美音标、真人发音与词性释义，支持多语种自动识别朗读与多引擎配置 |
+| 计算稿纸 | `com.tao.calc-pad` | `1.0.1` | `storage`, `clipboard.read`, `clipboard.write` | 多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出 |
+| 编码与哈希 | `com.tao.codec` | `1.0.1` | `storage`, `clipboard.read`, `clipboard.write` | 集 Base64 双向编解码、MD5/SHA1/SHA256/SHA512/HMAC、UUID v4/v7 生成、URL/Unicode/Hex 与 JWT 解码于一体 |
+| 汇率换算 | `com.tao.currency` | `1.0.1` | `storage`, `clipboard.write`, `network` | 多币种实时联动汇率换算与牌价速查，支持框内算式、近 30 日汇率走势图、全球 38+ 货币搜索与离线缓存 |
+| JSON 格式化 | `com.tao.json-format` | `1.3.1` | `storage`, `clipboard.read`, `clipboard.write` | 在同一编辑框内格式化、压缩、校验 JSON 并逐层增减转义，支持自动调节窗口高度、撤销、重做与本地草稿 |
+| 子网掩码计算器 | `com.tao.subnet-calc` | `1.0.1` | `storage`, `clipboard.read`, `clipboard.write` | IPv4 子网掩码与 CIDR 计算器，支持可用网段/广播地址计算、掩码十进制/十六进制双向转换与主机容量规划 |
+| 时间戳转换 | `com.tao.timestamp` | `1.0.2` | `storage`, `clipboard.read`, `clipboard.write` | 多精度 Unix 时间戳（s/ms/μs/ns）与多时区日期时间双向转换，支持日志批量可读化与时间间隔推算 |
+| 词典与翻译 | `com.tao.translate` | `1.0.1` | `storage`, `clipboard.read`, `clipboard.write`, `network` | 左右双栏智能词典与长文翻译，单词带英美音标、系统朗读与词性释义，支持多语种自动识别朗读与多引擎配置 |
+
+### 数据与宿主兼容性
+
+- 计算稿纸、JSON 编辑器、编码和翻译插件保留原有存档读取能力。超过单值 64 KiB 的内容会分块保存，写入完成后才更新索引。各安装包独立包含 `storage.js`，修改后运行 `npm test` 检查副本一致性。
+- 稿纸读取失败时进入临时模式。点击顶部提示可重试并合并临时稿纸。Tao 内可拖动预览图导出 PNG，也可复制图片数据地址。独立浏览器支持直接下载。
+- 词典在 Tao 内使用系统合成语音。恢复草稿时不会自动联网。翻译引擎设置单独保存。JWT 页只做本地解码，未验证签名，原文不会写入草稿。
+- 汇率换算按货币对标记实时、缓存或参考价。旧版本缓存没有注明单个币种的来源，首次成功同步前按参考价展示。
 
 ### JSON 编辑器
 
@@ -60,8 +67,8 @@ tao-plugins/
 ## 本地命令（无需安装任何第三方 npm 依赖，Node.js >= 20）
 
 ```bash
-# 运行 JSON 插件回归测试
-node --test tests/json-format.test.mjs
+# 运行所有回归测试
+npm test
 
 # 1. 校验 plugins/ 下所有插件清单与资源合规性
 npm run verify
@@ -91,7 +98,7 @@ ln -s "$(pwd)/plugins/json-format" \
    - 仅声明实际需要的 `permissions`（`storage` / `clipboard.read` / `clipboard.write` / `openExternal` / `network`）；若声明 `network`，必须提供非空 `networkAllow` 域名白名单
    - 禁止在发布版清单中保留 `devUrl`
    - 仅包含允许的静态资源扩展名（`.html/.js/.mjs/.css/.json/.svg/.png/.jpg/.jpeg/.webp/.ico/.woff2`），禁止符号链接
-3. 运行 `npm run verify && npm run build` 确认无报错后提交 PR。
+3. 运行 `npm test && npm run verify && npm run build` 确认无报错后提交 PR。
 
 ## 发布新版本索引
 

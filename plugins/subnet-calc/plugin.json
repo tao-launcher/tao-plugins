@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "com.tao.subnet-calc",
   "name": "子网掩码计算器",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "IPv4 子网掩码与 CIDR 计算器，支持可用网段/广播地址计算、掩码十进制/十六进制双向转换、主机容量规划与 32 位网络/主机位可视化。",
   "author": "Tao",
   "category": "开发工具",

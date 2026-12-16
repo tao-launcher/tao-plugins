@@ -405,8 +405,12 @@
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 500;
-  background: var(--codec-ok-bg);
-  color: var(--codec-ok-text);
+  background: var(--tao-surface-elevated);
+  color: var(--tao-text-secondary);
+}
+
+.jwt-status-badge[hidden] {
+  display: none;
 }
 
 .jwt-status-badge.is-expired {

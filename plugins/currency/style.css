@@ -336,6 +336,10 @@
   padding: 0;
 }
 
+.cur-amount-input.is-error {
+  color: var(--tao-danger-text);
+}
+
 .cur-unit-hint {
   font-size: 10.5px;
   color: var(--tao-text-muted);
