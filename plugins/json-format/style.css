@@ -1,0 +1,89 @@
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  height: 100vh;
+  padding: 12px 14px 10px;
+}
+
+.toolbar,
+.btn-group,
+.editor-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar,
+.editor-info {
+  justify-content: space-between;
+}
+
+.toolbar,
+.btn-group {
+  flex-wrap: wrap;
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--tao-divider);
+}
+
+.history-btn {
+  padding-inline: 7px;
+}
+
+.history-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.history-btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Measure wrapped text independently of the current panel height. */
+.editor.measuring {
+  flex: none;
+  height: 0;
+  overflow: hidden;
+}
+
+.editor-info {
+  padding: 0 2px;
+  color: var(--tao-text-secondary);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+#status {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#status.is-error {
+  color: var(--tao-danger-text);
+}
+
+#input-meta {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>JSON 格式化</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="workspace">
+      <header class="toolbar">
+        <div class="btn-group">
+          <button id="btn-format" class="tao-btn tao-btn-primary" type="button" title="格式化 JSON (⌘Enter)">
+            格式化
+          </button>
+          <button id="btn-minify" class="tao-btn" type="button" title="单行压缩 JSON (⇧⌘Enter)">
+            压缩
+          </button>
+          <button id="btn-unescape" class="tao-btn" type="button" title="每次去除一层转义 (⇧⌘\)">
+            去除转义
+          </button>
+          <button id="btn-escape" class="tao-btn" type="button" title="压缩 JSON 并增加一层转义，不加外层引号 (⌘\)">
+            增加转义
+          </button>
+        </div>
+
+        <div class="btn-group">
+          <button id="btn-undo" class="tao-btn history-btn" type="button" title="撤销 (⌘Z)" aria-label="撤销" disabled>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M7.5 4 3 8l4.5 4M3 8h9a5 5 0 0 1 5 5v2" />
+            </svg>
+          </button>
+          <button id="btn-redo" class="tao-btn history-btn" type="button" title="重做 (⇧⌘Z)" aria-label="重做" disabled>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m12.5 4 4.5 4-4.5 4M17 8H8a5 5 0 0 0-5 5v2" />
+            </svg>
+          </button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button id="btn-paste" class="tao-btn" type="button" title="用剪贴板内容替换全文">粘贴</button>
+          <button id="btn-copy" class="tao-btn" type="button" title="复制全文">复制</button>
+          <button id="btn-clear" class="tao-btn" type="button">清空</button>
+        </div>
+      </header>
+
+      <textarea
+        id="input"
+        class="tao-textarea editor"
+        aria-label="JSON 编辑器"
+        aria-describedby="status"
+        spellcheck="false"
+        autocapitalize="off"
+        autocorrect="off"
+        placeholder="输入或粘贴 JSON、已转义的 JSON 或文本…"
+      >{
+  "name": "Tao",
+  "meaning": "道生一，一生万物",
+  "sdk": "@tao/plugin-sdk",
+  "features": [
+    "taoplugin://",
+    "storage",
+    "clipboard",
+    "http.fetch"
+  ]
+}</textarea>
+
+      <footer class="editor-info">
+        <span id="status" role="status">就绪</span>
+        <span id="input-meta"></span>
+      </footer>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

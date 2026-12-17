@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run plugin tests
+        run: node --test
+
+      - name: Verify plugin manifests & assets
+        run: npm run verify
+
+      - name: Build .tao packages & registry.json
+        run: npm run build
+
+      - name: Verify .tao archive integrity
+        run: |
+          for archive in dist/packages/*.tao; do
+            unzip -t "$archive"
+          done

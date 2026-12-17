@@ -1,0 +1,443 @@
+:root {
+  --codec-accent-bg: rgba(56, 189, 248, 0.2);
+  --codec-accent-hover: rgba(56, 189, 248, 0.3);
+  --codec-accent-border: rgba(56, 189, 248, 0.3);
+  --codec-accent-text: #7dd3fc;
+  --codec-ok-bg: rgba(52, 211, 153, 0.15);
+  --codec-ok-text: #6ee7b7;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --codec-accent-bg: rgba(37, 99, 235, 0.13);
+    --codec-accent-hover: rgba(37, 99, 235, 0.2);
+    --codec-accent-border: rgba(37, 99, 235, 0.25);
+    --codec-accent-text: #1d4ed8;
+    --codec-ok-bg: rgba(22, 163, 74, 0.12);
+    --codec-ok-text: #15803d;
+  }
+}
+
+:root[data-theme="light"] {
+  --codec-accent-bg: rgba(37, 99, 235, 0.13);
+  --codec-accent-hover: rgba(37, 99, 235, 0.2);
+  --codec-accent-border: rgba(37, 99, 235, 0.25);
+  --codec-accent-text: #1d4ed8;
+  --codec-ok-bg: rgba(22, 163, 74, 0.12);
+  --codec-ok-text: #15803d;
+}
+
+.codec-workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  padding: 12px 14px 14px;
+  gap: 10px;
+  overflow: hidden;
+}
+
+/* 顶部胶囊标签导航 */
+.top-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.tab-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--tao-surface);
+  border: 0.5px solid var(--tao-border);
+}
+
+.tab-btn {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 6.5px;
+  background: transparent;
+  color: var(--tao-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease;
+}
+
+.tab-btn:hover:not(.is-active) {
+  color: var(--tao-text-primary);
+  background: var(--tao-btn-bg);
+}
+
+.tab-btn.is-active {
+  background: var(--tao-btn-active);
+  color: var(--tao-text-primary);
+  font-weight: 600;
+}
+
+.nav-hint {
+  font-size: 11px;
+  color: var(--tao-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 按钮增强 */
+.tao-btn {
+  cursor: pointer;
+}
+
+.tao-btn-primary {
+  background: var(--codec-accent-bg);
+  color: var(--codec-accent-text);
+  border-color: var(--codec-accent-border);
+}
+
+.tao-btn-primary:hover {
+  background: var(--codec-accent-hover);
+}
+
+.tao-btn-xs {
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 5px;
+}
+
+.tao-textarea.is-error {
+  border-color: var(--tao-danger-border);
+  background: var(--tao-danger-bg);
+}
+
+/* 标签页主体 */
+.tab-panel {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tab-panel.is-active {
+  display: flex;
+}
+
+.sub-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.tool-left,
+.tool-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--tao-surface);
+  font-size: 11.5px;
+  color: var(--tao-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.check-pill input {
+  margin: 0;
+  accent-color: #38bdf8;
+}
+
+/* 双栏编辑器 */
+.dual-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.dual-panes.is-dragover .tao-textarea {
+  border-color: var(--codec-accent-text);
+}
+
+.pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tao-text-muted);
+}
+
+.pane-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pane-meta {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--tao-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pane-editor {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  overflow: auto;
+  font-size: 12.5px;
+}
+
+/* Base64 图片预览栏 */
+.img-preview-bar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--tao-surface);
+  border: 0.5px solid var(--tao-border);
+  flex-shrink: 0;
+}
+
+.img-preview-bar.is-visible {
+  display: flex;
+}
+
+.img-preview-thumb {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border-radius: 5px;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+/* MD5 / SHA 哈希摘要面板 */
+.hash-input-box {
+  height: 92px;
+  resize: none;
+  flex-shrink: 0;
+  font-size: 12.5px;
+}
+
+.hmac-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hmac-label {
+  font-size: 12px;
+  color: var(--tao-text-secondary);
+  white-space: nowrap;
+}
+
+.hmac-row .tao-input {
+  padding: 6px 10px;
+  border-radius: 7px;
+}
+
+.hash-results-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.hash-results-scroller > * + * {
+  margin-top: 7px;
+}
+
+.hash-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--tao-surface);
+  border: 0.5px solid var(--tao-border);
+  transition: background 100ms ease;
+}
+
+.hash-item:hover {
+  background: var(--tao-surface-elevated);
+}
+
+.hash-algo-tag {
+  width: 98px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tao-text-secondary);
+  flex-shrink: 0;
+}
+
+.hash-val {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--tao-font-mono);
+  font-size: 12px;
+  color: var(--tao-text-primary);
+  word-break: break-all;
+  cursor: pointer;
+  user-select: all;
+}
+
+/* UUID 生成器 */
+.uuid-count-input {
+  width: 66px;
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+
+.uuid-list-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--tao-surface);
+  padding: 8px;
+}
+
+.uuid-list-scroller > * + * {
+  margin-top: 4px;
+}
+
+.uuid-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: var(--tao-font-mono);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 90ms ease;
+}
+
+.uuid-row:hover {
+  background: var(--tao-btn-hover);
+}
+
+.uuid-idx {
+  font-size: 11px;
+  color: var(--tao-text-muted);
+  width: 28px;
+  flex-shrink: 0;
+}
+
+.uuid-text {
+  flex: 1;
+  color: var(--tao-text-primary);
+}
+
+.uuid-copy-hint {
+  font-size: 11px;
+  color: var(--tao-text-muted);
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.uuid-row:hover .uuid-copy-hint {
+  opacity: 1;
+}
+
+/* 子模式胶囊与 JWT 状态徽章 */
+.mode-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--tao-surface);
+  border: 0.5px solid var(--tao-border);
+}
+
+.mode-pill {
+  padding: 3px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--tao-text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.mode-pill.is-active {
+  background: var(--tao-btn-active);
+  color: var(--tao-text-primary);
+  font-weight: 600;
+}
+
+.jwt-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: var(--tao-surface-elevated);
+  color: var(--tao-text-secondary);
+}
+
+.jwt-status-badge[hidden] {
+  display: none;
+}
+
+.jwt-status-badge.is-expired {
+  background: var(--tao-danger-bg);
+  color: var(--tao-danger-text);
+}
+
+/* 轻提示浮条 */
+.toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 17, 22, 0.92);
+  color: #f8fafc;
+  font-size: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+  z-index: 40;
+  white-space: nowrap;
+}
+
+.toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}

@@ -1,0 +1,45 @@
+{
+  "manifestVersion": 1,
+  "apiVersion": 1,
+  "id": "com.tao.currency",
+  "name": "汇率换算",
+  "version": "1.0.1",
+  "description": "多币种实时联动汇率换算与牌价速查工具，支持框内四则算式、近 30 日汇率走势曲线、全球 38+ 货币搜索及离线缓存兜底。",
+  "author": "Tao",
+  "category": "效率工具",
+  "homepage": "https://github.com/tao-launcher/tao-plugins/tree/master/plugins/currency",
+  "minHostVersion": "0.2.0",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "keywords": [
+    "currency",
+    "rate",
+    "fx",
+    "exchange",
+    "usd",
+    "cny",
+    "jpy",
+    "hkd",
+    "eur",
+    "汇率",
+    "换算",
+    "外汇",
+    "货币",
+    "美元",
+    "日元",
+    "港币"
+  ],
+  "permissions": ["storage", "clipboard.write", "network"],
+  "permissionReasons": {
+    "clipboard.write": "一键复制换算后的货币金额或常用面额结果",
+    "network": "同步最新国际外汇实时汇率与近 30 日历史走势数据"
+  },
+  "networkAllow": [
+    "open.er-api.com",
+    "cdn.jsdelivr.net",
+    "api.frankfurter.dev"
+  ],
+  "ui": {
+    "height": 580
+  }
+}

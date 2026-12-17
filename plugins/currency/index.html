@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>汇率换算</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="fx-workspace">
+      <!-- 顶部导航与实时状态工具栏 -->
+      <header class="fx-topbar">
+        <nav class="tab-bar" id="fx-tabs">
+          <button class="tab-btn is-active" type="button" data-view="convert">
+            常用多币种换算
+          </button>
+          <button class="tab-btn" type="button" data-view="catalog">
+            全币种汇率查询 (38+)
+          </button>
+        </nav>
+
+        <div class="top-right-group">
+          <div class="status-pill" title="汇率数据源同步状态">
+            <span id="rate-dot" class="status-dot"></span>
+            <span id="rate-status-text">正在同步实时汇率…</span>
+          </div>
+          <button id="btn-refresh" class="tao-btn" type="button">
+            刷新汇率
+          </button>
+          <button
+            id="btn-add-currency"
+            class="tao-btn tao-btn-primary"
+            type="button"
+          >
+            + 添加币种
+          </button>
+        </div>
+      </header>
+
+      <!-- ==================== 视图 1：左右双栏多币种换算 & 走势详情 ==================== -->
+      <section class="view-panel is-active" data-panel="convert">
+        <div class="convert-grid">
+          <!-- 左栏：自选多币种联动换算列表 -->
+          <div class="fx-card">
+            <div class="card-head">
+              <span class="card-head-title">自选多币种实时联动</span>
+              <span class="card-head-sub"
+                >任意行输入金额或算式，其余同步折算</span
+              >
+            </div>
+            <div id="watchlist-scroller" class="watchlist-scroller"></div>
+          </div>
+
+          <!-- 右栏：单对汇率牌价详情 & 近 30 日走势 -->
+          <div class="fx-card">
+            <div class="card-head">
+              <span class="card-head-title">汇率牌价与走势速查</span>
+              <span id="detail-pair-label" class="card-head-sub"
+                >USD / CNY</span
+              >
+            </div>
+
+            <div class="detail-scroller">
+              <!-- 货币对选择器 -->
+              <div class="pair-selector-bar">
+                <select
+                  id="pair-from"
+                  class="fx-select"
+                  title="基准货币"
+                ></select>
+                <button
+                  id="btn-swap-pair"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                  title="反转汇率方向"
+                >
+                  ⇄
+                </button>
+                <select
+                  id="pair-to"
+                  class="fx-select"
+                  title="目标货币"
+                ></select>
+              </div>
+
+              <!-- 正反向核心牌价 -->
+              <div class="quote-hero">
+                <div id="quote-main" class="quote-main-rate">
+                  1 USD = — CNY
+                </div>
+                <div id="quote-inverse" class="quote-inv-rate">
+                  1 CNY = — USD
+                </div>
+              </div>
+
+              <!-- 近 30 日走势 SVG 曲线 -->
+              <div class="chart-box">
+                <div class="chart-top-row">
+                  <span class="chart-title">近 30 日欧洲央行参考走势</span>
+                  <span id="chart-change-badge" class="trend-badge is-up"
+                    >—</span
+                  >
+                </div>
+                <div id="chart-wrap" class="svg-chart-wrap"></div>
+                <div class="chart-hover-info">
+                  <span id="chart-min-max">最低 — / 最高 —</span>
+                  <span id="chart-hover-point">悬停查看单日汇率</span>
+                </div>
+              </div>
+
+              <!-- 常用面额对照速查矩阵 -->
+              <div class="denom-box">
+                <div class="chart-top-row">
+                  <span class="chart-title">常用面额换算速查（点击复制）</span>
+                </div>
+                <div id="denom-grid" class="denom-grid"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 2：全球全币种牌价搜索表 ==================== -->
+      <section class="view-panel" data-panel="catalog">
+        <div class="catalog-toolbar">
+          <input
+            id="catalog-search"
+            class="search-input"
+            type="text"
+            spellcheck="false"
+            placeholder="搜索货币名称、ISO 代码或国家地区（如：泰铢 / THB / 新台币 / 澳元 / 卢布 / 迪拉姆）…"
+          />
+          <span class="card-head-sub">牌价基准:</span>
+          <select
+            id="catalog-base-select"
+            class="fx-select"
+            style="flex: 0 0 165px"
+          ></select>
+        </div>
+
+        <div class="catalog-scroller">
+          <div id="catalog-grid" class="catalog-grid"></div>
+        </div>
+      </section>
+
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

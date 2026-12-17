@@ -1,0 +1,40 @@
+{
+  "manifestVersion": 1,
+  "apiVersion": 1,
+  "id": "com.tao.codec",
+  "name": "编码与哈希",
+  "version": "1.0.1",
+  "description": "集 Base64 双向编解码、MD5/SHA1/SHA256/SHA512/HMAC 摘要、UUID v4/v7 生成、URL/Unicode/Hex 转换与 JWT 解码于一体的离线工具箱。",
+  "author": "Tao",
+  "category": "开发工具",
+  "homepage": "https://github.com/tao-launcher/tao-plugins/tree/master/plugins/codec",
+  "minHostVersion": "0.2.0",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "keywords": [
+    "base64",
+    "md5",
+    "sha256",
+    "sha1",
+    "sha512",
+    "hmac",
+    "uuid",
+    "nanoid",
+    "url",
+    "unicode",
+    "hex",
+    "jwt",
+    "编码",
+    "解码",
+    "哈希",
+    "加密"
+  ],
+  "permissions": ["storage", "clipboard.read", "clipboard.write"],
+  "permissionReasons": {
+    "clipboard.read": "一键粘贴剪贴板中的文本、Base64 或 JWT Token",
+    "clipboard.write": "一键复制编解码结果、哈希摘要或批量生成的 UUID"
+  },
+  "ui": {
+    "height": 560
+  }
+}

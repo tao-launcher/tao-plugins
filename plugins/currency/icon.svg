@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3A3D45" />
+      <stop offset="1" stop-color="#1E2026" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg)" />
+  <rect x="4.5" y="4.5" width="55" height="55" rx="13.5" stroke="#FFFFFF" stroke-opacity="0.16" />
+  <!-- 外环流转箭头 -->
+  <path
+    d="M17 26C19.3 18.8 26.1 14 34 14C40.5 14 46.1 17.4 49 22.6"
+    stroke="#7DD3FC"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-opacity="0.85"
+  />
+  <path
+    d="M49.5 17.5V23.2H43.8"
+    stroke="#7DD3FC"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    stroke-opacity="0.85"
+  />
+  <path
+    d="M47 38C44.7 45.2 37.9 50 30 50C23.5 50 17.9 46.6 15 41.4"
+    stroke="#9CA3AF"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <path
+    d="M14.5 46.5V40.8H20.2"
+    stroke="#9CA3AF"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- 中心货币符号 ¥ -->
+  <path
+    d="M26 23L32 31L38 23"
+    stroke="#F5F6F8"
+    stroke-width="2.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path d="M32 31V42" stroke="#F5F6F8" stroke-width="2.8" stroke-linecap="round" />
+  <path d="M26.5 33.5H37.5" stroke="#F5F6F8" stroke-width="2.4" stroke-linecap="round" />
+  <path d="M26.5 38H37.5" stroke="#F5F6F8" stroke-width="2.4" stroke-linecap="round" />
+</svg>

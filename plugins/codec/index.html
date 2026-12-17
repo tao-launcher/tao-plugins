@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>编码与哈希</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="codec-workspace">
+      <!-- 顶部胶囊标签导航 -->
+      <header class="top-nav">
+        <nav class="tab-bar" id="main-tabs">
+          <button class="tab-btn is-active" type="button" data-tab="base64">
+            Base64 编解码
+          </button>
+          <button class="tab-btn" type="button" data-tab="hash">
+            MD5 / SHA 哈希
+          </button>
+          <button class="tab-btn" type="button" data-tab="uuid">
+            UUID / ID 生成
+          </button>
+          <button class="tab-btn" type="button" data-tab="url">
+            URL / Unicode / Hex
+          </button>
+          <button class="tab-btn" type="button" data-tab="jwt">JWT 解码</button>
+        </nav>
+        <span class="nav-hint">⌘1 ~ ⌘5 切页</span>
+      </header>
+
+      <!-- ==================== Tab 1: Base64 双向编解码 ==================== -->
+      <section class="tab-panel is-active" data-panel="base64">
+        <div class="sub-toolbar">
+          <div class="tool-left">
+            <button
+              id="b64-btn-encode"
+              class="tao-btn tao-btn-primary"
+              type="button"
+            >
+              编码 →
+            </button>
+            <button id="b64-btn-decode" class="tao-btn" type="button">
+              ← 解码
+            </button>
+            <button
+              id="b64-btn-swap"
+              class="tao-btn"
+              type="button"
+              title="互换左右两侧内容"
+            >
+              ⇅ 互换
+            </button>
+            <label
+              class="check-pill"
+              title="使用 - 和 _ 替代 + 和 /，并省略末尾 = 填充"
+            >
+              <input id="b64-urlsafe" type="checkbox" />
+              <span>URL-Safe</span>
+            </label>
+            <button
+              id="b64-btn-img"
+              class="tao-btn"
+              type="button"
+              title="选择或拖入图片转为 Base64 DataURL"
+            >
+              图片转 Base64
+            </button>
+            <input id="b64-file-input" type="file" accept="image/*" hidden />
+          </div>
+          <div class="tool-right">
+            <button id="b64-btn-clear" class="tao-btn" type="button">
+              清空
+            </button>
+          </div>
+        </div>
+
+        <div class="dual-panes" id="b64-drop-zone">
+          <div class="pane">
+            <div class="pane-header">
+              <span>原文 (UTF-8 明文 — 输入自动向右编码)</span>
+              <div class="pane-actions">
+                <span id="b64-plain-meta" class="pane-meta">0 B</span>
+                <button
+                  id="b64-paste-plain"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  粘贴
+                </button>
+                <button
+                  id="b64-copy-plain"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  复制原文
+                </button>
+              </div>
+            </div>
+            <textarea
+              id="b64-plain"
+              class="tao-textarea pane-editor"
+              spellcheck="false"
+              placeholder="在此输入或粘贴明文，右侧将实时生成 Base64…"
+            ></textarea>
+          </div>
+
+          <div class="pane">
+            <div class="pane-header">
+              <span>Base64 编码 (输入/粘贴自动向左解码)</span>
+              <div class="pane-actions">
+                <span id="b64-code-meta" class="pane-meta">0 B</span>
+                <button
+                  id="b64-paste-code"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  粘贴
+                </button>
+                <button
+                  id="b64-copy-code"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  复制 Base64
+                </button>
+              </div>
+            </div>
+            <textarea
+              id="b64-code"
+              class="tao-textarea pane-editor"
+              spellcheck="false"
+              placeholder="在此粘贴或输入 Base64（支持 DataURL 或直接拖入图片），左侧实时解码…"
+            ></textarea>
+          </div>
+        </div>
+
+        <div id="b64-img-bar" class="img-preview-bar">
+          <img
+            id="b64-img-thumb"
+            class="img-preview-thumb"
+            alt="Base64 图片预览"
+          />
+          <span id="b64-img-meta" class="pane-meta"></span>
+        </div>
+      </section>
+
+      <!-- ==================== Tab 2: MD5 / SHA 哈希摘要 ==================== -->
+      <section class="tab-panel" data-panel="hash">
+        <div class="sub-toolbar">
+          <div class="tool-left">
+            <button id="hash-btn-paste" class="tao-btn" type="button">
+              粘贴剪贴板
+            </button>
+            <label class="check-pill">
+              <input id="hash-uppercase" type="checkbox" />
+              <span>大写输出 (HEX)</span>
+            </label>
+          </div>
+          <div class="tool-right">
+            <span id="hash-input-meta" class="pane-meta">0 B</span>
+            <button id="hash-btn-clear" class="tao-btn" type="button">
+              清空
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          id="hash-input"
+          class="tao-textarea hash-input-box"
+          spellcheck="false"
+          placeholder="输入任意文本，下方同屏实时计算 MD5 / SHA-1 / SHA-256 / SHA-512 摘要…"
+        ></textarea>
+
+        <div class="hmac-row">
+          <span class="hmac-label">HMAC 密钥（可选）：</span>
+          <input
+            id="hmac-key"
+            class="tao-input"
+            type="text"
+            spellcheck="false"
+            placeholder="留空计算普通哈希；填入密钥后实时切换为 HMAC 签名"
+          />
+        </div>
+
+        <div class="hash-results-scroller" id="hash-results-list">
+          <div class="hash-item">
+            <span class="hash-algo-tag" data-label="MD5 (32位)"
+              >MD5 (32位)</span
+            >
+            <span class="hash-val" id="out-md5-32"></span>
+            <button
+              class="tao-btn tao-btn-xs"
+              type="button"
+              data-copy-hash="out-md5-32"
+            >
+              复制
+            </button>
+          </div>
+          <div class="hash-item">
+            <span class="hash-algo-tag" data-label="MD5 (16位)"
+              >MD5 (16位)</span
+            >
+            <span class="hash-val" id="out-md5-16"></span>
+            <button
+              class="tao-btn tao-btn-xs"
+              type="button"
+              data-copy-hash="out-md5-16"
+            >
+              复制
+            </button>
+          </div>
+          <div class="hash-item">
+            <span class="hash-algo-tag" data-label="SHA-1">SHA-1</span>
+            <span class="hash-val" id="out-sha1"></span>
+            <button
+              class="tao-btn tao-btn-xs"
+              type="button"
+              data-copy-hash="out-sha1"
+            >
+              复制
+            </button>
+          </div>
+          <div class="hash-item">
+            <span class="hash-algo-tag" data-label="SHA-256">SHA-256</span>
+            <span class="hash-val" id="out-sha256"></span>
+            <button
+              class="tao-btn tao-btn-xs"
+              type="button"
+              data-copy-hash="out-sha256"
+            >
+              复制
+            </button>
+          </div>
+          <div class="hash-item">
+            <span class="hash-algo-tag" data-label="SHA-512">SHA-512</span>
+            <span class="hash-val" id="out-sha512"></span>
+            <button
+              class="tao-btn tao-btn-xs"
+              type="button"
+              data-copy-hash="out-sha512"
+            >
+              复制
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== Tab 3: UUID / 随机 ID 生成 ==================== -->
+      <section class="tab-panel" data-panel="uuid">
+        <div class="sub-toolbar">
+          <div class="tool-left">
+            <div class="mode-pills" id="uuid-version-pills">
+              <button
+                class="mode-pill is-active"
+                type="button"
+                data-uuid-ver="v4"
+              >
+                UUID v4 (随机)
+              </button>
+              <button class="mode-pill" type="button" data-uuid-ver="v7">
+                UUID v7 (时间有序)
+              </button>
+              <button class="mode-pill" type="button" data-uuid-ver="nanoid">
+                NanoID (21位)
+              </button>
+            </div>
+
+            <label class="check-pill">
+              <input id="uuid-hyphens" type="checkbox" checked />
+              <span>保留连字符 (-)</span>
+            </label>
+
+            <label class="check-pill">
+              <input id="uuid-upper" type="checkbox" />
+              <span>大写</span>
+            </label>
+
+            <span class="pane-meta" style="margin-left: 4px">数量:</span>
+            <input
+              id="uuid-count"
+              class="tao-input uuid-count-input"
+              type="number"
+              min="1"
+              max="100"
+              value="10"
+            />
+          </div>
+
+          <div class="tool-right">
+            <button
+              id="uuid-btn-gen"
+              class="tao-btn tao-btn-primary"
+              type="button"
+            >
+              重新生成
+            </button>
+            <button id="uuid-btn-copy-all" class="tao-btn" type="button">
+              复制全部
+            </button>
+          </div>
+        </div>
+
+        <div id="uuid-list" class="uuid-list-scroller"></div>
+      </section>
+
+      <!-- ==================== Tab 4: URL / Unicode / Hex / HTML ==================== -->
+      <section class="tab-panel" data-panel="url">
+        <div class="sub-toolbar">
+          <div class="tool-left">
+            <div class="mode-pills" id="codec-mode-pills">
+              <button
+                class="mode-pill is-active"
+                type="button"
+                data-codec-mode="url"
+              >
+                URL 参数编码
+              </button>
+              <button
+                class="mode-pill"
+                type="button"
+                data-codec-mode="unicode"
+              >
+                Unicode (\uXXXX)
+              </button>
+              <button class="mode-pill" type="button" data-codec-mode="hex">
+                Hex 十六进制
+              </button>
+              <button class="mode-pill" type="button" data-codec-mode="html">
+                HTML 实体
+              </button>
+            </div>
+            <button
+              id="codec-btn-encode"
+              class="tao-btn tao-btn-primary"
+              type="button"
+            >
+              编码 →
+            </button>
+            <button id="codec-btn-decode" class="tao-btn" type="button">
+              ← 解码
+            </button>
+          </div>
+          <div class="tool-right">
+            <button id="codec-btn-clear" class="tao-btn" type="button">
+              清空
+            </button>
+          </div>
+        </div>
+
+        <div class="dual-panes">
+          <div class="pane">
+            <div class="pane-header">
+              <span>原文 (输入自动向右编码)</span>
+              <div class="pane-actions">
+                <button
+                  id="codec-paste-plain"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  粘贴
+                </button>
+                <button
+                  id="codec-copy-plain"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  复制原文
+                </button>
+              </div>
+            </div>
+            <textarea
+              id="codec-plain"
+              class="tao-textarea pane-editor"
+              spellcheck="false"
+              placeholder="在此输入或粘贴原文…"
+            ></textarea>
+          </div>
+
+          <div class="pane">
+            <div class="pane-header">
+              <span>编码结果 (粘贴自动向左解码)</span>
+              <div class="pane-actions">
+                <button
+                  id="codec-paste-encoded"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  粘贴
+                </button>
+                <button
+                  id="codec-copy-encoded"
+                  class="tao-btn tao-btn-xs"
+                  type="button"
+                >
+                  复制结果
+                </button>
+              </div>
+            </div>
+            <textarea
+              id="codec-encoded"
+              class="tao-textarea pane-editor"
+              spellcheck="false"
+              placeholder="粘贴已编码内容可实时解码回左侧…"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== Tab 5: JWT 离线解码透视 ==================== -->
+      <section class="tab-panel" data-panel="jwt">
+        <div class="sub-toolbar">
+          <div class="tool-left">
+            <button
+              id="jwt-btn-paste"
+              class="tao-btn tao-btn-primary"
+              type="button"
+            >
+              粘贴 JWT Token
+            </button>
+            <span id="jwt-exp-badge" class="jwt-status-badge" hidden></span>
+          </div>
+          <div class="tool-right">
+            <button id="jwt-btn-clear" class="tao-btn" type="button">
+              清空
+            </button>
+          </div>
+        </div>
+
+        <div class="dual-panes">
+          <div class="pane">
+            <div class="pane-header">
+              <span>JWT Token (Header.Payload.Signature)</span>
+            </div>
+            <textarea
+              id="jwt-input"
+              class="tao-textarea pane-editor"
+              spellcheck="false"
+              placeholder="粘贴形如 eyJhbGciOi... 的 JWT 字符串（仅本地解码，不验签，不保存原文）"
+            ></textarea>
+          </div>
+
+          <div class="pane">
+            <div class="pane-header">
+              <span>解码结果 (Header & Payload JSON)</span>
+              <button
+                id="jwt-copy-json"
+                class="tao-btn tao-btn-xs"
+                type="button"
+              >
+                复制 Payload
+              </button>
+            </div>
+            <textarea
+              id="jwt-output"
+              class="tao-textarea pane-editor"
+              readonly
+              spellcheck="false"
+              placeholder="解析后的 Header、Payload 与过期时间将显示在此处…"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

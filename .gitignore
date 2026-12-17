@@ -1,0 +1,32 @@
+# 依赖、构建产物和测试结果
+dist/
+node_modules/
+.tao-build-*/
+*.tao
+*.tgz
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+.cache/
+/.tmp/
+/tmp/
+
+# 本地配置与运行日志
+.env
+.env.*
+!.env.example
+!.env.template
+*.local
+*.log
+
+# 编辑器和系统临时文件
+.idea/
+.vscode/
+.DS_Store
+._*
+Thumbs.db
+*.tmp
+*.swp
+*.swo
+*~
