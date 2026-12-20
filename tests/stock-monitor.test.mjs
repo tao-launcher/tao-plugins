@@ -19,7 +19,7 @@ import {
   searchStocks,
 } from "../plugins/stock-monitor/api.mjs";
 
-test("股票与加密监控：规范化跨市场代码前缀与后缀", () => {
+test("股票与加密货币：规范化跨市场代码前缀与后缀", () => {
   assert.deepEqual(normalizeSearchInput("sh600519"), {
     keyword: "600519",
     hintedMarket: "CN",
@@ -50,7 +50,7 @@ test("股票与加密监控：规范化跨市场代码前缀与后缀", () => {
   });
 });
 
-test("股票与加密监控：双语本地目录支持中文、英文、代码与拼音检索", () => {
+test("股票与加密货币：双语本地目录支持中文、英文、代码与拼音检索", () => {
   assert.equal(searchLocalCatalog("茅台")[0]?.id, "sh600519");
   assert.equal(searchLocalCatalog("Moutai")[0]?.id, "sh600519");
   assert.equal(searchLocalCatalog("gzmt")[0]?.id, "sh600519");
@@ -61,7 +61,7 @@ test("股票与加密监控：双语本地目录支持中文、英文、代码�
   assert.equal(searchLocalCatalog("00700", "CN").length, 0);
 });
 
-test("股票与加密监控：东方财富与腾讯检索结果规范化及非权益品种过滤", async () => {
+test("股票与加密货币：东方财富与腾讯检索结果规范化及非权益品种过滤", async () => {
   const cn = normalizeEastmoneySuggestItem({
     Code: "600519",
     Name: "贵州茅台",
@@ -133,7 +133,7 @@ test("股票与加密监控：东方财富与腾讯检索结果规范化及非�
   assert.equal(results[0]?.name, "赛富时");
 });
 
-test("股票与加密监控：股票批量行情容灾、开盘前兜底与分时解析", async () => {
+test("股票与加密货币：股票批量行情容灾、开盘前兜底与分时解析", async () => {
   const parsed = parseEastmoneyBatchQuotes({
     data: {
       diff: [
@@ -234,7 +234,7 @@ test("股票与加密监控：股票批量行情容灾、开盘前兜底与分�
   assert.equal(downsampleSeries(Array.from({ length: 80 }, (_, i) => ({ label: String(i), price: i + 1 })), 20).length, 20);
 });
 
-test("股票与加密监控：加密货币检索、Binance 与 CoinGecko 容灾及自适应精度", async () => {
+test("股票与加密货币：加密货币检索、Binance 与 CoinGecko 容灾及自适应精度", async () => {
   const cgCoins = parseCoinGeckoSearch({
     coins: [
       { id: "tether", name: "Tether", symbol: "USDT" },

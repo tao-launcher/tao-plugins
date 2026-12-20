@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "apiVersion": 1,
   "id": "com.tao.stock-monitor",
-  "name": "股票与加密监控",
+  "name": "股票与加密货币",
   "version": "1.1.0",
   "description": "搜索 A股、港股、美股与加密货币（中英文/代码），加入自选实时监控价格、走势与涨跌幅。",
   "author": "Tao",
