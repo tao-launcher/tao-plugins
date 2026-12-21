@@ -81,9 +81,9 @@
           </footer>
         </section>
 
-        <!-- 右栏：日期详情 + 年度假期 -->
+        <!-- 右栏：日期详情 + 最近假期（上栏） / 年度进度马赛克（下栏） -->
         <aside class="side-stack">
-          <section class="cal-card detail-card" aria-label="选中日期详情">
+          <section class="cal-card detail-card" aria-label="选中日期详情与最近假期">
             <div class="detail-top">
               <div class="detail-date-block">
                 <div class="detail-date-row">
@@ -106,33 +106,34 @@
               <span id="detail-term-hint">—</span>
               <span id="detail-year-stats">—</span>
             </div>
+
+            <div class="merged-holiday-block">
+              <div class="merged-holiday-head">
+                <span id="holiday-title" class="holiday-title">最近假期</span>
+                <div class="holiday-head-actions">
+                  <span id="sync-status-pill" class="sync-pill" title="节假日数据来源">
+                    <span id="sync-dot" class="sync-dot" aria-hidden="true"></span>
+                    <span id="sync-label">内置</span>
+                  </span>
+                  <button
+                    id="btn-refresh-holidays"
+                    class="tao-btn tao-btn-icon tao-btn-xs sync-refresh-btn"
+                    type="button"
+                    title="联网同步今年与明年假期数据"
+                    aria-label="刷新假期数据"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                      <path d="M21 3v6h-6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div id="next-holiday-strip" class="next-holiday-strip" role="button" tabindex="0" hidden></div>
+            </div>
           </section>
 
-          <section class="cal-card holiday-card" aria-label="年度假期安排">
-            <div class="holiday-head">
-              <span id="holiday-title" class="holiday-title">假期安排</span>
-              <div class="holiday-head-actions">
-                <span id="sync-status-pill" class="sync-pill" title="节假日数据来源">
-                  <span id="sync-dot" class="sync-dot" aria-hidden="true"></span>
-                  <span id="sync-label">内置</span>
-                </span>
-                <button
-                  id="btn-refresh-holidays"
-                  class="tao-btn tao-btn-icon tao-btn-xs sync-refresh-btn"
-                  type="button"
-                  title="联网同步当前年份假期数据"
-                  aria-label="刷新假期数据"
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                    <path d="M21 3v6h-6" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <div id="next-holiday-strip" class="next-holiday-strip" role="button" tabindex="0" hidden></div>
-            <div id="holiday-list" class="holiday-list"></div>
-          </section>
+          <section id="mosaic-card" class="cal-card mosaic-card" aria-label="今年已过进度"></section>
         </aside>
       </div>
 

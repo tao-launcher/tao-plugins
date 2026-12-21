@@ -41,7 +41,7 @@ tao-plugins/
 | 插件 | ID | 版本 | 权限 | 说明 |
 |---|---|---|---|---|
 | 计算稿纸 | `com.tao.calc-pad` | `1.0.1` | `storage`, `clipboard.read`, `clipboard.write` | 多行纸带式计算稿纸，支持高精度十进制运算、备注变量跨行引用、自动汇总、多稿纸管理与高清长图导出 |
-| 日历与假期 | `com.tao.calendar` | `1.0.0` | `storage`, `clipboard.write`, `network` | 月历、GB/T 33661-2017 天文算法农历、二十四节气、干支生肖与法定节假日/调休安排，支持在线按年同步与离线缓存兜底 |
+| 日历与假期 | `com.tao.calendar` | `1.1.0` | `storage`, `clipboard.write`, `network` | 月历、GB/T 33661-2017 天文算法农历、二十四节气、干支生肖与法定节假日/调休安排，支持在线按年同步与离线缓存兜底 |
 | 编码与哈希 | `com.tao.codec` | `1.0.1` | `storage`, `clipboard.read`, `clipboard.write` | 集 Base64 双向编解码、MD5/SHA1/SHA256/SHA512/HMAC、UUID v4/v7 生成、URL/Unicode/Hex 与 JWT 解码于一体 |
 | 汇率换算 | `com.tao.currency` | `1.0.1` | `storage`, `clipboard.write`, `network` | 多币种实时联动汇率换算与牌价速查，支持框内算式、近 30 日汇率走势图、全球 38+ 货币搜索与离线缓存 |
 | JSON 格式化 | `com.tao.json-format` | `1.3.1` | `storage`, `clipboard.read`, `clipboard.write` | 在同一编辑框内格式化、压缩、校验 JSON 并逐层增减转义，支持自动调节窗口高度、撤销、重做与本地草稿 |

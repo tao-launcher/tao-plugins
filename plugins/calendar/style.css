@@ -27,6 +27,10 @@
 
   --cal-term-text: #7dd3fc;
   --cal-fest-text: #fda4af;
+
+  --mosaic-past: rgba(255, 255, 255, 0.42);
+  --mosaic-today: #0ea5e9;
+  --mosaic-future: rgba(255, 255, 255, 0.085);
 }
 
 @media (prefers-color-scheme: light) {
@@ -56,6 +60,10 @@
 
     --cal-term-text: #0369a1;
     --cal-fest-text: #be123c;
+
+    --mosaic-past: rgba(18, 19, 22, 0.45);
+    --mosaic-today: #2563eb;
+    --mosaic-future: rgba(0, 0, 0, 0.08);
   }
 }
 
@@ -85,6 +93,10 @@
 
   --cal-term-text: #0369a1;
   --cal-fest-text: #be123c;
+
+  --mosaic-past: rgba(18, 19, 22, 0.45);
+  --mosaic-today: #2563eb;
+  --mosaic-future: rgba(0, 0, 0, 0.08);
 }
 
 /* =========================================================================
@@ -635,7 +647,7 @@
 }
 
 /* =========================================================================
- * 右栏：日期详情卡 + 年度假期卡
+ * 右栏：日期详情与最近假期（上） + 年度进度马赛克（下）
  * ========================================================================= */
 .side-stack {
   min-height: 0;
@@ -645,11 +657,12 @@
 }
 
 .detail-card {
-  flex-shrink: 0;
-  padding: 12px 13px;
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 11px 13px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .detail-top {
@@ -725,6 +738,10 @@
   gap: 5px;
 }
 
+.detail-tags:empty {
+  display: none;
+}
+
 .status-banner {
   display: flex;
   align-items: center;
@@ -763,22 +780,21 @@
   color: var(--tao-text-muted);
 }
 
-/* 年度假期卡 */
-.holiday-card {
-  flex: 1;
-  min-height: 0;
+/* 上栏内嵌的最近假期区块（强绑定 today） */
+.merged-holiday-block {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 1px;
+  border-top: 0.5px solid var(--tao-divider);
 }
 
-.holiday-head {
+.merged-holiday-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px 8px 12px;
-  border-bottom: 0.5px solid var(--tao-divider);
-  flex-shrink: 0;
 }
 
 .holiday-title {
@@ -852,8 +868,7 @@
 }
 
 .next-holiday-strip {
-  margin: 8px 10px 4px;
-  padding: 7px 10px;
+  padding: 6px 9px;
   border-radius: 8px;
   background: var(--cal-rest-bg);
   border: 0.5px solid var(--cal-rest-border);
@@ -883,124 +898,109 @@
   white-space: nowrap;
 }
 
-.holiday-list {
-  flex: 1;
+/* 独立年度进度马赛克栏（强绑定 today.year） */
+.mosaic-card {
+  flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  padding: 4px 8px 8px;
+  padding: 10px 13px 9px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  justify-content: center;
+  gap: 7px;
 }
 
-.holiday-row {
+.mosaic-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+
+.mosaic-title-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.mosaic-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tao-text-secondary);
+}
+
+.mosaic-pct {
+  font-family: var(--tao-font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cal-accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mosaic-stats {
+  font-size: 10.5px;
+  color: var(--tao-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mosaic-grid {
+  display: grid;
+  grid-template-columns: repeat(25, minmax(0, 1fr));
+  gap: 2.5px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mosaic-cell {
+  display: block;
   width: 100%;
-  padding: 5px 8px;
-  border-radius: 7.5px;
-  border: 0.5px solid transparent;
-  background: transparent;
-  color: var(--tao-text-primary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 95ms ease, border-color 95ms ease;
+  aspect-ratio: 1 / 1;
+  border-radius: 2px;
+  background: var(--mosaic-future);
 }
 
-.holiday-row:hover {
-  background: var(--cal-hover-bg);
+.mosaic-cell.is-past {
+  background: var(--mosaic-past);
 }
 
-.holiday-row.is-active {
-  background: var(--cal-rest-bg);
-  border-color: var(--cal-rest-border);
+.mosaic-cell.is-today {
+  background: var(--mosaic-today);
+  box-shadow: 0 0 6px rgba(14, 165, 233, 0.5);
 }
 
-.holiday-row.is-past {
-  opacity: 0.68;
-}
-
-.holiday-row-left {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.holiday-name-line {
+.mosaic-legend {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.25;
+  justify-content: flex-end;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--tao-text-muted);
 }
 
-.holiday-len {
+.mosaic-legend-item {
   display: inline-flex;
   align-items: center;
-  height: 16px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--tao-btn-bg);
-  color: var(--tao-text-secondary);
-  font-size: 10px;
-  font-weight: 600;
+  gap: 4px;
 }
 
-.holiday-meta-line {
-  font-size: 10.5px;
-  color: var(--tao-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
+.mosaic-legend-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
 }
 
-.holiday-status {
-  flex-shrink: 0;
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--tao-btn-bg);
-  color: var(--tao-text-secondary);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.mosaic-legend-dot.is-past {
+  background: var(--mosaic-past);
 }
 
-.holiday-status.is-ongoing {
-  background: var(--cal-rest-badge-bg);
-  color: var(--cal-rest-text);
+.mosaic-legend-dot.is-today {
+  background: var(--mosaic-today);
 }
 
-.holiday-status.is-upcoming {
-  background: var(--cal-accent-bg);
-  color: var(--cal-accent-text);
-}
-
-.holiday-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 18px 14px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--tao-text-muted);
-}
-
-.holiday-empty-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px;
-  margin-top: 4px;
+.mosaic-legend-dot.is-future {
+  background: var(--mosaic-future);
+  border: 0.5px solid var(--tao-border);
 }
 
 /* 轻提示浮条 */

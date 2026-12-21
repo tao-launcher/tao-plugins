@@ -4,7 +4,6 @@ import {
   MIN_SUPPORTED_YEAR,
   WEEKDAYS_CN,
   dnToYmd,
-  formatShortMd,
   getDayOfYear,
   getFestivalsOnDate,
   getIsoWeek,
@@ -62,7 +61,7 @@ const syncStatusPillEl = document.getElementById("sync-status-pill");
 const syncLabelEl = document.getElementById("sync-label");
 const btnRefreshHolidaysEl = document.getElementById("btn-refresh-holidays");
 const nextHolidayStripEl = document.getElementById("next-holiday-strip");
-const holidayListEl = document.getElementById("holiday-list");
+const mosaicCardEl = document.getElementById("mosaic-card");
 const toastEl = document.getElementById("toast");
 
 let isHostConnected = false;
@@ -196,15 +195,21 @@ function formatSyncTime(ts) {
   return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
 }
 
+function getNextHolidayRecord() {
+  return holidayIndex.holidays.find((h) => h.endDn >= todayDn) || null;
+}
+
 function updateSyncIndicator() {
-  const y = state.viewYear;
+  const nextHoliday = getNextHolidayRecord();
+  const y = nextHoliday ? nextHoliday.year : today.year;
   const record = holidayRecords[String(y)];
   const syncMeta = yearSyncStatus.get(y);
 
   syncStatusPillEl.className = "sync-pill";
-  btnRefreshHolidaysEl.classList.toggle("is-spinning", inFlightYears.has(y));
+  const isBusy = inFlightYears.has(today.year) || inFlightYears.has(today.year + 1) || inFlightYears.has(y);
+  btnRefreshHolidaysEl.classList.toggle("is-spinning", isBusy);
 
-  if (inFlightYears.has(y)) {
+  if (isBusy) {
     syncStatusPillEl.classList.add("is-loading");
     syncLabelEl.textContent = "同步中";
     syncStatusPillEl.title = `正在从 CDN 获取 ${y} 年法定节假日数据…`;
@@ -532,17 +537,70 @@ function renderDetailCard() {
   detailYearStatsEl.textContent = `第 ${getIsoWeek(y, m, d)} 周 · 第 ${getDayOfYear(y, m, d)} 天`;
 }
 
+function isLeapYear(y) {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
+// 强绑定真实 today，不随左侧选中日期或翻月/翻年变化。
+function renderMosaicCard() {
+  const y = today.year;
+  const totalDays = isLeapYear(y) ? 366 : 365;
+  const startDn = ymdToDn(y, 1, 1);
+  const elapsedDays = todayDn - startDn + 1;
+  const remainingDays = Math.max(0, totalDays - elapsedDays);
+  const pct = ((elapsedDays / totalDays) * 100).toFixed(1);
+
+  const head = createEl("div", "mosaic-head");
+  const titleWrap = createEl("div", "mosaic-title-wrap");
+  titleWrap.appendChild(createEl("span", "mosaic-title", `${y} 年已过`));
+  titleWrap.appendChild(createEl("span", "mosaic-pct", `${pct}%`));
+  head.appendChild(titleWrap);
+  head.appendChild(
+    createEl("span", "mosaic-stats", `${elapsedDays} / ${totalDays} 天 · 剩 ${remainingDays} 天`),
+  );
+
+  const grid = createEl("div", "mosaic-grid");
+  grid.setAttribute("role", "img");
+  grid.setAttribute(
+    "aria-label",
+    `${y} 年已过 ${elapsedDays} 天，共 ${totalDays} 天（${pct}%）`,
+  );
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < totalDays; i++) {
+    const dn = startDn + i;
+    let cls = "mosaic-cell is-future";
+    if (dn === todayDn) cls = "mosaic-cell is-today";
+    else if (dn < todayDn) cls = "mosaic-cell is-past";
+    frag.appendChild(createEl("span", cls));
+  }
+  grid.appendChild(frag);
+
+  const legend = createEl("div", "mosaic-legend");
+  for (const [dotCls, label] of [
+    ["is-past", "已过"],
+    ["is-today", "今天"],
+    ["is-future", "未到"],
+  ]) {
+    const item = createEl("span", "mosaic-legend-item");
+    item.appendChild(createEl("span", `mosaic-legend-dot ${dotCls}`));
+    item.appendChild(document.createTextNode(label));
+    legend.appendChild(item);
+  }
+
+  mosaicCardEl.replaceChildren(head, grid, legend);
+}
+
+// 强绑定真实 today，只展示距离今天最近且尚未结束的那一个假期。
 function renderHolidayCard() {
-  const y = state.viewYear;
-  holidayTitleEl.textContent = `${y} 年假期`;
+  holidayTitleEl.textContent = "最近假期";
   updateSyncIndicator();
 
-  const nextHoliday = holidayIndex.holidays.find((h) => h.endDn >= todayDn) || null;
+  const nextHoliday = getNextHolidayRecord();
   if (nextHoliday) {
     nextHolidayStripEl.hidden = false;
     const left = createEl("span");
     const displayName =
-      nextHoliday.year !== y
+      nextHoliday.year !== today.year
         ? `${nextHoliday.year} ${nextHoliday.name}`
         : nextHoliday.name;
     if (todayDn >= nextHoliday.startDn && todayDn <= nextHoliday.endDn) {
@@ -567,87 +625,7 @@ function renderHolidayCard() {
     nextHolidayStripEl.hidden = true;
   }
 
-  const yearRecord = holidayIndex.years[String(y)];
-  if (!yearRecord || yearRecord.items.length === 0) {
-    const syncMeta = yearSyncStatus.get(y);
-    const box = createEl("div", "holiday-empty");
-    if (inFlightYears.has(y)) {
-      box.appendChild(createEl("div", "", `正在联网获取 ${y} 年假期安排…`));
-    } else if (syncMeta?.state === "unpublished") {
-      box.appendChild(createEl("div", "", `${y} 年官方放假安排暂未发布`));
-    } else {
-      box.appendChild(createEl("div", "", `暂未收录 ${y} 年法定放假安排`));
-    }
-    box.appendChild(createEl("div", "", "农历、节气与传统节日仍可正常浏览"));
-
-    const links = createEl("div", "holiday-empty-links");
-    for (const yr of getQuickJumpYears().filter((item) => holidayIndex.years[String(item)])) {
-      const btn = createEl("button", "tao-btn tao-btn-xs", `看 ${yr}`);
-      btn.type = "button";
-      btn.addEventListener("click", () => selectDayNumber(ymdToDn(yr, 1, 1)));
-      links.appendChild(btn);
-    }
-    if (y >= 2007 && y <= today.year + 2 && !inFlightYears.has(y)) {
-      const retryBtn = createEl("button", "tao-btn tao-btn-primary tao-btn-xs", "联网同步");
-      retryBtn.type = "button";
-      retryBtn.addEventListener("click", () => {
-        void syncHolidayYear(y, { force: true, silent: false });
-      });
-      links.appendChild(retryBtn);
-    }
-    box.appendChild(links);
-    holidayListEl.replaceChildren(box);
-    return;
-  }
-
-  const selectedKey = ymdKey(
-    state.selected.year,
-    state.selected.month,
-    state.selected.day,
-  );
-  const frag = document.createDocumentFragment();
-  for (const item of yearRecord.items) {
-    const isPast = item.endDn < todayDn;
-    const isOngoing = todayDn >= item.startDn && todayDn <= item.endDn;
-    const isActive = item.offDays.includes(selectedKey);
-
-    const row = createEl(
-      "button",
-      `holiday-row${isPast ? " is-past" : ""}${isActive ? " is-active" : ""}`,
-    );
-    row.type = "button";
-    row.title = `跳转到 ${item.name}（${yearRecord.notice}）`;
-
-    const left = createEl("div", "holiday-row-left");
-    const nameLine = createEl("div", "holiday-name-line");
-    nameLine.appendChild(createEl("span", "", item.name));
-    nameLine.appendChild(createEl("span", "holiday-len", `${item.days}天`));
-    left.appendChild(nameLine);
-
-    const workStr = item.workdays.length
-      ? `调休 ${item.workdays.map(formatShortMd).join("、")} 班`
-      : "无调休";
-    left.appendChild(
-      createEl("div", "holiday-meta-line", `${item.rangeLabel} · ${workStr}`),
-    );
-
-    let statusText;
-    let statusCls = "holiday-status";
-    if (isOngoing) {
-      statusText = "进行中";
-      statusCls += " is-ongoing";
-    } else if (isPast) {
-      statusText = "已过";
-    } else {
-      statusText = `${item.startDn - todayDn}天后`;
-      statusCls += " is-upcoming";
-    }
-
-    row.append(left, createEl("span", statusCls, statusText));
-    row.addEventListener("click", () => selectDayNumber(item.startDn));
-    frag.appendChild(row);
-  }
-  holidayListEl.replaceChildren(frag);
+  renderMosaicCard();
 }
 
 function renderMonthPicker() {
@@ -821,7 +799,23 @@ btnWeekSunEl.addEventListener("click", () => {
 });
 
 btnRefreshHolidaysEl.addEventListener("click", () => {
-  void syncHolidayYear(state.viewYear, { force: true, silent: false });
+  void (async () => {
+    await Promise.all([
+      syncHolidayYear(today.year, { force: true, silent: true }),
+      syncHolidayYear(today.year + 1, { force: true, silent: true }),
+    ]);
+    const nextH = getNextHolidayRecord();
+    const targetYear = nextH ? nextH.year : today.year;
+    const record = holidayRecords[String(targetYear)];
+    const meta = yearSyncStatus.get(targetYear);
+    if (record?.source === "live") {
+      showToast(`已同步 ${today.year}–${today.year + 1} 年假期数据（${record.sourceLabel}）`);
+    } else if (meta?.state === "error") {
+      showToast(`同步假期失败：${meta.message}`);
+    } else {
+      showToast("已刷新假期数据");
+    }
+  })();
 });
 
 nextHolidayStripEl.addEventListener("click", () => {
