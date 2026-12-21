@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  getFestivalsOnDate,
+  getLunarDate,
+  getMonthLunarSpan,
+  getSolarTermOnDate,
+  getYearSolarTerms,
+  isValidYmd,
+  parseYmd,
+} from "../plugins/calendar/lunar.js";
+import {
+  BUILTIN_HOLIDAY_YEARS,
+  buildFallbackHolidayStore,
+  buildHolidayIndex,
+  fetchHolidayYear,
+  getContiguousDateRanges,
+  getHolidayRangeLabel,
+  parseInitialCalendarQuery,
+  shouldAutoRefreshYear,
+  validateAndNormalizeHolidayCn,
+  validateStoredHolidayYear,
+} from "../plugins/calendar/holidays.js";
+
+test("农历算法覆盖 GB/T 33661-2017 午夜朔日边界、闰月与干支", () => {
+  const cases = [
+    [2025, 1, 28, "腊月", "廿九", true, "甲辰", "龙"],
+    [2025, 1, 29, "正月", "初一", false, "乙巳", "蛇"],
+    [2025, 7, 25, "闰六月", "初一", false, "乙巳", "蛇"],
+    [2026, 2, 16, "腊月", "廿九", true, "乙巳", "蛇"],
+    [2026, 2, 17, "正月", "初一", false, "丙午", "马"],
+    [2026, 12, 21, "冬月", "十三", false, "丙午", "马"],
+    [2027, 2, 5, "腊月", "廿九", true, "丙午", "马"],
+    [2027, 2, 6, "正月", "初一", false, "丁未", "羊"],
+    [2030, 2, 3, "正月", "初一", false, "庚戌", "狗"],
+    [2033, 12, 22, "闰冬月", "初一", false, "癸丑", "牛"],
+  ];
+
+  for (const [y, m, d, monthLabel, dayLabel, isChuxi, gzYear, zodiac] of cases) {
+    const info = getLunarDate(y, m, d);
+    assert.ok(info, `${y}-${m}-${d}`);
+    assert.equal(info.monthLabel, monthLabel, `${y}-${m}-${d}`);
+    assert.equal(info.dayLabel, dayLabel, `${y}-${m}-${d}`);
+    assert.equal(info.isChuxi, isChuxi, `${y}-${m}-${d}`);
+    assert.equal(info.gzYear, gzYear, `${y}-${m}-${d}`);
+    assert.equal(info.zodiac, zodiac, `${y}-${m}-${d}`);
+  }
+
+  // 2026-12-21 为丙午年 庚子月 己巳日
+  const todayInfo = getLunarDate(2026, 12, 21);
+  assert.equal(todayInfo.gzMonth, "庚子");
+  assert.equal(todayInfo.gzDay, "己巳");
+
+  // 2027-02-04 立春当天：民历仍属丙午年腊月廿八，节气月柱已切换为壬寅月
+  const lichun2027 = getLunarDate(2027, 2, 4);
+  assert.equal(lichun2027.gzYear, "丙午");
+  assert.equal(lichun2027.gzMonth, "壬寅");
+  assert.equal(getSolarTermOnDate(2027, 2, 4)?.name, "立春");
+  assert.equal(getSolarTermOnDate(2026, 12, 22)?.name, "冬至");
+  assert.equal(getFestivalsOnDate(2027, 2, 5, getLunarDate(2027, 2, 5))[0], "除夕");
+  assert.equal(getYearSolarTerms(2026).length, 24);
+  assert.equal(getMonthLunarSpan(2026, 2), "乙巳蛇 / 丙午马 · 腊月 / 正月");
+});
+
+test("日期校验拒绝非法公历日期", () => {
+  assert.equal(isValidYmd(2026, 2, 30), false);
+  assert.equal(isValidYmd(2024, 2, 29), true);
+  assert.equal(parseYmd("2026-02-29"), null);
+  assert.deepEqual(parseYmd("2026-12-21"), { year: 2026, month: 12, day: 21 });
+});
+
+test("内置 2025–2027 法定节假日与调休索引完整", () => {
+  const index = buildHolidayIndex(buildFallbackHolidayStore());
+  assert.equal(BUILTIN_HOLIDAY_YEARS[2025].items.reduce((s, h) => s + h.offDays.length, 0), 28);
+  assert.equal(BUILTIN_HOLIDAY_YEARS[2026].items.reduce((s, h) => s + h.offDays.length, 0), 33);
+  assert.equal(BUILTIN_HOLIDAY_YEARS[2027].items.reduce((s, h) => s + h.offDays.length, 0), 29);
+
+  assert.equal(index.scheduleMap.get("2026-02-14")?.type, "work");
+  assert.equal(index.scheduleMap.get("2026-02-17")?.type, "rest");
+  assert.equal(index.scheduleMap.get("2027-02-05")?.type, "rest");
+  assert.equal(index.scheduleMap.get("2027-01-31")?.type, "work");
+  assert.equal(index.scheduleMap.get("2027-02-14")?.type, "work");
+});
+
+test("holiday-cn JSON 校验、分组与非连续假期区间处理", () => {
+  const payload = {
+    year: 2028,
+    papers: ["国务院办公厅关于2028年部分节假日安排的通知（国办发明电〔2027〕9号）"],
+    days: [
+      { name: "元旦", date: "2028-01-01", isOffDay: true },
+      { name: "元旦", date: "2028-01-02", isOffDay: true },
+      { name: "国庆节、中秋节", date: "2028-10-01", isOffDay: true },
+      { name: "国庆节、中秋节", date: "2028-10-03", isOffDay: true },
+      { name: "国庆节、中秋节", date: "2028-10-08", isOffDay: false },
+    ],
+  };
+
+  const ok = validateAndNormalizeHolidayCn(payload, 2028, {
+    sourceLabel: "jsDelivr",
+    fetchedAt: 1000,
+  });
+  assert.equal(ok.status, "ok");
+  assert.equal(ok.record.notice, "国办发明电〔2027〕9号");
+  assert.equal(ok.record.items.length, 2);
+  const nd = ok.record.items[1];
+  assert.equal(nd.name, "国庆节·中秋节");
+  assert.equal(nd.shortName, "国庆中秋");
+  assert.equal(getHolidayRangeLabel(nd), "10/1、10/3");
+  assert.deepEqual(getContiguousDateRanges(nd.offDays), [
+    { start: "2028-10-01", end: "2028-10-01" },
+    { start: "2028-10-03", end: "2028-10-03" },
+  ]);
+
+  const idx = buildHolidayIndex({ 2028: ok.record });
+  assert.equal(idx.scheduleMap.get("2028-10-02"), undefined);
+  assert.equal(idx.scheduleMap.get("2028-10-08")?.type, "work");
+
+  assert.equal(validateAndNormalizeHolidayCn({ year: 2028, days: [] }, 2028).status, "unpublished");
+  assert.equal(validateAndNormalizeHolidayCn({ year: 2027, days: payload.days }, 2028).status, "invalid");
+  assert.equal(
+    validateAndNormalizeHolidayCn({ year: 2028, days: [{ name: "元旦", date: "2028-02-30", isOffDay: true }] }, 2028).status,
+    "invalid",
+  );
+  assert.equal(validateStoredHolidayYear({ ...ok.record, year: 2027 }, 2028), null);
+  assert.equal(validateStoredHolidayYear(ok.record, 2028)?.source, "cache");
+});
+
+test("在线双源拉取回退、404 未发布与刷新策略", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    if (url.includes("cdn.jsdelivr.net")) {
+      return new Response("boom", { status: 502 });
+    }
+    return Response.json({
+      year: 2028,
+      papers: ["国办发明电〔2027〕9号"],
+      days: [{ name: "元旦", date: "2028-01-01", isOffDay: true }],
+    });
+  });
+
+  const res = await fetchHolidayYear(2028, { useHostFetch: false, nowMs: 12345 });
+  assert.equal(res.status, "ok");
+  assert.equal(res.record.sourceLabel, "Fastly CDN");
+  assert.equal(calls.length, 2);
+
+  t.mock.method(globalThis, "fetch", async () => new Response("Not Found", { status: 404 }));
+  const notPub = await fetchHolidayYear(2029, { useHostFetch: false });
+  assert.equal(notPub.status, "unpublished");
+
+  const today = { year: 2026, month: 12, day: 21 };
+  const now = 1_700_000_000_000;
+  assert.equal(shouldAutoRefreshYear(2027, undefined, today, now), true);
+  assert.equal(shouldAutoRefreshYear(2027, { source: "builtin", fetchedAt: 0 }, today, now), true);
+  assert.equal(shouldAutoRefreshYear(2027, { source: "cache", fetchedAt: now - 2 * 3_600_000 }, today, now), false);
+  assert.equal(shouldAutoRefreshYear(2027, { source: "cache", fetchedAt: now - 2 * 86_400_000 }, today, now), true);
+  assert.equal(shouldAutoRefreshYear(2026, { source: "cache", fetchedAt: now - 2 * 86_400_000 }, today, now), false);
+});
+
+test("快捷唤醒词解析支持日期、年月、年份、节日与今天", () => {
+  assert.deepEqual(parseInitialCalendarQuery("2027-02-06"), { year: 2027, month: 2, day: 6 });
+  assert.deepEqual(parseInitialCalendarQuery("日历 2027年2月"), { year: 2027, month: 2, day: null });
+  assert.deepEqual(parseInitialCalendarQuery("2028"), { year: 2028, month: null, day: null });
+  assert.deepEqual(parseInitialCalendarQuery("五一"), { holidayKeyword: "劳动节" });
+  assert.deepEqual(parseInitialCalendarQuery("春节"), { holidayKeyword: "春节" });
+  assert.deepEqual(parseInitialCalendarQuery("今天"), { today: true });
+  assert.equal(parseInitialCalendarQuery("2026-02-30"), null);
+});

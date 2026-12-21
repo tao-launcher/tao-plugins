@@ -1,0 +1,44 @@
+{
+  "manifestVersion": 1,
+  "apiVersion": 1,
+  "id": "com.tao.calendar",
+  "name": "日历与假期",
+  "version": "1.0.0",
+  "description": "月历、精准农历（GB/T 33661-2017 天文算法）、二十四节气、干支生肖与中国法定节假日/调休安排，支持在线按年同步与离线缓存兜底。",
+  "author": "Tao",
+  "category": "效率工具",
+  "homepage": "https://github.com/tao-launcher/tao-plugins/tree/master/plugins/calendar",
+  "minHostVersion": "0.2.0",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "keywords": [
+    "calendar",
+    "lunar",
+    "holiday",
+    "holidays",
+    "date",
+    "solar-term",
+    "日历",
+    "万年历",
+    "农历",
+    "阴历",
+    "假期",
+    "节假日",
+    "放假",
+    "调休",
+    "节气",
+    "黄历"
+  ],
+  "permissions": ["storage", "clipboard.write", "network"],
+  "permissionReasons": {
+    "clipboard.write": "一键复制选中日期的公历、农历、干支与假期摘要",
+    "network": "按年份在线同步最新中国法定节假日与调休安排 JSON 并缓存到本地"
+  },
+  "networkAllow": [
+    "cdn.jsdelivr.net",
+    "fastly.jsdelivr.net"
+  ],
+  "ui": {
+    "height": 580
+  }
+}

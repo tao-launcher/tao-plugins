@@ -1,0 +1,1035 @@
+:root {
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "PingFang SC", "Hiragino Sans GB", sans-serif;
+
+  --cal-accent: #0ea5e9;
+  --cal-accent-text: #7dd3fc;
+  --cal-accent-bg: rgba(56, 189, 248, 0.18);
+  --cal-accent-hover: rgba(56, 189, 248, 0.28);
+  --cal-accent-border: rgba(56, 189, 248, 0.36);
+
+  --cal-selected-bg: rgba(255, 255, 255, 0.125);
+  --cal-selected-border: rgba(255, 255, 255, 0.28);
+  --cal-hover-bg: rgba(255, 255, 255, 0.068);
+  --cal-popover-bg: rgba(30, 33, 41, 0.96);
+
+  --cal-weekend-num: rgba(255, 255, 255, 0.58);
+
+  --cal-rest-bg: rgba(16, 185, 129, 0.14);
+  --cal-rest-badge-bg: rgba(16, 185, 129, 0.24);
+  --cal-rest-border: rgba(52, 211, 153, 0.28);
+  --cal-rest-text: #6ee7b7;
+
+  --cal-work-bg: rgba(245, 158, 11, 0.12);
+  --cal-work-badge-bg: rgba(245, 158, 11, 0.22);
+  --cal-work-border: rgba(251, 191, 36, 0.28);
+  --cal-work-text: #fcd34d;
+
+  --cal-term-text: #7dd3fc;
+  --cal-fest-text: #fda4af;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --cal-accent: #2563eb;
+    --cal-accent-text: #1d4ed8;
+    --cal-accent-bg: rgba(37, 99, 235, 0.12);
+    --cal-accent-hover: rgba(37, 99, 235, 0.2);
+    --cal-accent-border: rgba(37, 99, 235, 0.3);
+
+    --cal-selected-bg: rgba(255, 255, 255, 0.85);
+    --cal-selected-border: rgba(0, 0, 0, 0.22);
+    --cal-hover-bg: rgba(0, 0, 0, 0.045);
+    --cal-popover-bg: rgba(252, 253, 255, 0.96);
+
+    --cal-weekend-num: rgba(18, 19, 22, 0.56);
+
+    --cal-rest-bg: rgba(22, 163, 74, 0.09);
+    --cal-rest-badge-bg: rgba(22, 163, 74, 0.16);
+    --cal-rest-border: rgba(22, 163, 74, 0.26);
+    --cal-rest-text: #15803d;
+
+    --cal-work-bg: rgba(217, 119, 6, 0.09);
+    --cal-work-badge-bg: rgba(217, 119, 6, 0.16);
+    --cal-work-border: rgba(217, 119, 6, 0.28);
+    --cal-work-text: #b45309;
+
+    --cal-term-text: #0369a1;
+    --cal-fest-text: #be123c;
+  }
+}
+
+:root[data-theme="light"] {
+  --cal-accent: #2563eb;
+  --cal-accent-text: #1d4ed8;
+  --cal-accent-bg: rgba(37, 99, 235, 0.12);
+  --cal-accent-hover: rgba(37, 99, 235, 0.2);
+  --cal-accent-border: rgba(37, 99, 235, 0.3);
+
+  --cal-selected-bg: rgba(255, 255, 255, 0.85);
+  --cal-selected-border: rgba(0, 0, 0, 0.22);
+  --cal-hover-bg: rgba(0, 0, 0, 0.045);
+  --cal-popover-bg: rgba(252, 253, 255, 0.96);
+
+  --cal-weekend-num: rgba(18, 19, 22, 0.56);
+
+  --cal-rest-bg: rgba(22, 163, 74, 0.09);
+  --cal-rest-badge-bg: rgba(22, 163, 74, 0.16);
+  --cal-rest-border: rgba(22, 163, 74, 0.26);
+  --cal-rest-text: #15803d;
+
+  --cal-work-bg: rgba(217, 119, 6, 0.09);
+  --cal-work-badge-bg: rgba(217, 119, 6, 0.16);
+  --cal-work-border: rgba(217, 119, 6, 0.28);
+  --cal-work-text: #b45309;
+
+  --cal-term-text: #0369a1;
+  --cal-fest-text: #be123c;
+}
+
+/* =========================================================================
+ * 主工作区与按钮覆写
+ * ========================================================================= */
+.cal-workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  padding: 12px 14px 13px;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.tao-btn {
+  height: 28px;
+  padding: 0 10px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.tao-btn-icon {
+  width: 28px;
+  padding: 0;
+}
+
+.tao-btn-primary {
+  background: var(--cal-accent-bg);
+  border-color: var(--cal-accent-border);
+  color: var(--cal-accent-text);
+}
+
+.tao-btn-primary:hover {
+  background: var(--cal-accent-hover);
+}
+
+.tao-btn-xs {
+  height: 23px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+.tao-btn-icon.tao-btn-xs {
+  width: 23px;
+  padding: 0;
+}
+
+/* =========================================================================
+ * 顶部导航栏与年月快选面板
+ * ========================================================================= */
+.cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.cal-title-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.month-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px 0 8px;
+  border: 0.5px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tao-text-primary);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 110ms ease, border-color 110ms ease;
+}
+
+.month-trigger:hover,
+.month-trigger[aria-expanded="true"] {
+  background: var(--tao-btn-bg);
+  border-color: var(--tao-border);
+}
+
+.month-trigger svg {
+  width: 14px;
+  height: 14px;
+  color: var(--tao-text-muted);
+}
+
+.lunar-span-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--tao-surface);
+  color: var(--tao-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.seg-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7.5px;
+  background: var(--tao-surface);
+  border: 0.5px solid var(--tao-border);
+}
+
+.seg-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5.5px;
+  background: transparent;
+  color: var(--tao-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.seg-btn:hover:not(.is-active) {
+  color: var(--tao-text-primary);
+}
+
+.seg-btn.is-active {
+  background: var(--tao-btn-active);
+  color: var(--tao-text-primary);
+  font-weight: 600;
+}
+
+.nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ym-popover {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  z-index: 30;
+  width: 248px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--cal-popover-bg);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+
+.ym-popover[hidden] {
+  display: none;
+}
+
+.ym-year-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.ym-year-input {
+  width: 82px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--tao-surface);
+  color: var(--tao-text-primary);
+  font-family: var(--tao-font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+}
+
+.ym-year-input:focus {
+  border-color: var(--cal-accent-border);
+}
+
+.ym-months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ym-month-btn {
+  height: 30px;
+  border-radius: 7px;
+  border: 0.5px solid transparent;
+  background: var(--tao-surface);
+  color: var(--tao-text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 90ms ease, border-color 90ms ease;
+}
+
+.ym-month-btn:hover {
+  background: var(--tao-btn-hover);
+}
+
+.ym-month-btn.is-active {
+  background: var(--cal-accent-bg);
+  border-color: var(--cal-accent-border);
+  color: var(--cal-accent-text);
+  font-weight: 600;
+}
+
+.ym-quick-years {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--tao-divider);
+}
+
+.ym-quick-years span {
+  font-size: 10.5px;
+  color: var(--tao-text-muted);
+  white-space: nowrap;
+}
+
+.ym-quick-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* =========================================================================
+ * 双栏主体容器
+ * ========================================================================= */
+.cal-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(248px, 1fr);
+  gap: 10px;
+}
+
+.cal-card {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--tao-surface);
+  overflow: hidden;
+}
+
+/* 左栏：月历网格 */
+.weekday-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 9px 10px 6px;
+  border-bottom: 0.5px solid var(--tao-divider);
+  flex-shrink: 0;
+}
+
+.weekday-cell {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tao-text-secondary);
+  user-select: none;
+}
+
+.weekday-cell.is-weekend {
+  color: var(--cal-fest-text);
+  opacity: 0.85;
+}
+
+.days-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px 10px;
+}
+
+.day-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 2px;
+  border-radius: 9px;
+  border: 0.5px solid transparent;
+  background: transparent;
+  color: var(--tao-text-primary);
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  transition: background 100ms ease, border-color 100ms ease, transform 70ms ease;
+}
+
+.day-cell:hover {
+  background: var(--cal-hover-bg);
+}
+
+.day-cell:active {
+  transform: scale(0.97);
+}
+
+.day-cell:focus-visible {
+  outline: 1.5px solid var(--cal-accent);
+  outline-offset: -1px;
+}
+
+.day-cell.is-rest {
+  background: var(--cal-rest-bg);
+  border-color: var(--cal-rest-border);
+}
+
+.day-cell.is-work {
+  background: var(--cal-work-bg);
+  border-color: var(--cal-work-border);
+}
+
+.day-cell.is-selected {
+  background: var(--cal-selected-bg);
+  border-color: var(--cal-selected-border);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
+    0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.day-cell.is-rest.is-selected {
+  background: var(--cal-rest-badge-bg);
+  border-color: var(--cal-rest-text);
+}
+
+.day-cell.is-work.is-selected {
+  background: var(--cal-work-badge-bg);
+  border-color: var(--cal-work-text);
+}
+
+.day-cell.is-today {
+  border-color: var(--cal-accent-border);
+}
+
+.day-cell.is-today .day-num {
+  background: var(--cal-accent);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.36);
+}
+
+.day-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4.5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.day-badge.is-rest {
+  background: var(--cal-rest-badge-bg);
+  color: var(--cal-rest-text);
+}
+
+.day-badge.is-work {
+  background: var(--cal-work-badge-bg);
+  color: var(--cal-work-text);
+}
+
+.day-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-cell.is-weekend:not(.is-work):not(.is-today) .day-num {
+  color: var(--cal-weekend-num);
+}
+
+.day-cell.is-rest:not(.is-today) .day-num {
+  color: var(--cal-rest-text);
+}
+
+.day-sub {
+  max-width: 100%;
+  padding: 0 2px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--tao-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-sub.is-holiday {
+  color: var(--cal-rest-text);
+  font-weight: 600;
+}
+
+.day-sub.is-term {
+  color: var(--cal-term-text);
+  font-weight: 600;
+}
+
+.day-sub.is-fest {
+  color: var(--cal-fest-text);
+  font-weight: 500;
+}
+
+.day-sub.is-lunar-month {
+  color: var(--tao-text-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--cal-accent-border);
+  text-underline-offset: 2px;
+}
+
+.day-cell.is-other-month {
+  opacity: 0.42;
+}
+
+.day-cell.is-other-month:hover {
+  opacity: 0.72;
+}
+
+.day-cell.is-other-month .day-num {
+  color: var(--tao-text-primary);
+  font-weight: 500;
+}
+
+.grid-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-top: 0.5px solid var(--tao-divider);
+  font-size: 11px;
+  color: var(--tao-text-muted);
+  flex-shrink: 0;
+}
+
+.legend-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.legend-chip.is-rest {
+  background: var(--cal-rest-badge-bg);
+  color: var(--cal-rest-text);
+}
+
+.legend-chip.is-work {
+  background: var(--cal-work-badge-bg);
+  color: var(--cal-work-text);
+}
+
+.legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.legend-dot.is-term {
+  background: var(--cal-term-text);
+}
+
+.legend-dot.is-fest {
+  background: var(--cal-fest-text);
+}
+
+.kbd-hint {
+  font-family: var(--tao-font-mono);
+  font-size: 10px;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+/* =========================================================================
+ * 右栏：日期详情卡 + 年度假期卡
+ * ========================================================================= */
+.side-stack {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detail-card {
+  flex-shrink: 0;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-date-block {
+  min-width: 0;
+}
+
+.detail-date-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.detail-date-main {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-rel {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--cal-accent-bg);
+  color: var(--cal-accent-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.detail-sub-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--tao-text-secondary);
+}
+
+.detail-lunar-box {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--tao-surface-elevated);
+  border: 0.5px solid var(--tao-border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.detail-lunar-main {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tao-text-primary);
+}
+
+.detail-ganzhi {
+  font-size: 11.5px;
+  color: var(--tao-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.status-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.status-banner.is-rest {
+  background: var(--cal-rest-bg);
+  border: 0.5px solid var(--cal-rest-border);
+  color: var(--cal-rest-text);
+}
+
+.status-banner.is-work {
+  background: var(--cal-work-bg);
+  border: 0.5px solid var(--cal-work-border);
+  color: var(--cal-work-text);
+}
+
+.status-banner.is-term {
+  background: var(--cal-accent-bg);
+  border: 0.5px solid var(--cal-accent-border);
+  color: var(--cal-accent-text);
+}
+
+.detail-footnote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--tao-text-muted);
+}
+
+/* 年度假期卡 */
+.holiday-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.holiday-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  border-bottom: 0.5px solid var(--tao-divider);
+  flex-shrink: 0;
+}
+
+.holiday-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tao-text-secondary);
+}
+
+.holiday-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--tao-btn-bg);
+  border: 0.5px solid var(--tao-border);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--tao-text-secondary);
+  white-space: nowrap;
+}
+
+.sync-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 999px;
+  background: var(--tao-text-muted);
+}
+
+.sync-pill.is-live .sync-dot {
+  background: var(--cal-rest-text);
+}
+
+.sync-pill.is-cache .sync-dot {
+  background: var(--cal-accent-text);
+}
+
+.sync-pill.is-loading .sync-dot {
+  background: var(--cal-work-text);
+  animation: sync-pulse 1s ease-in-out infinite;
+}
+
+.sync-pill.is-error .sync-dot {
+  background: var(--cal-fest-text);
+}
+
+.sync-refresh-btn.is-spinning svg {
+  animation: sync-spin 700ms linear infinite;
+}
+
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sync-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.next-holiday-strip {
+  margin: 8px 10px 4px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--cal-rest-bg);
+  border: 0.5px solid var(--cal-rest-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--cal-rest-text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 100ms ease;
+}
+
+.next-holiday-strip:hover {
+  background: var(--cal-rest-badge-bg);
+}
+
+.next-holiday-strip strong {
+  font-weight: 700;
+}
+
+.next-holiday-days {
+  font-family: var(--tao-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.holiday-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.holiday-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7.5px;
+  border: 0.5px solid transparent;
+  background: transparent;
+  color: var(--tao-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 95ms ease, border-color 95ms ease;
+}
+
+.holiday-row:hover {
+  background: var(--cal-hover-bg);
+}
+
+.holiday-row.is-active {
+  background: var(--cal-rest-bg);
+  border-color: var(--cal-rest-border);
+}
+
+.holiday-row.is-past {
+  opacity: 0.68;
+}
+
+.holiday-row-left {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.holiday-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.holiday-len {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--tao-btn-bg);
+  color: var(--tao-text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.holiday-meta-line {
+  font-size: 10.5px;
+  color: var(--tao-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.holiday-status {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--tao-btn-bg);
+  color: var(--tao-text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.holiday-status.is-ongoing {
+  background: var(--cal-rest-badge-bg);
+  color: var(--cal-rest-text);
+}
+
+.holiday-status.is-upcoming {
+  background: var(--cal-accent-bg);
+  color: var(--cal-accent-text);
+}
+
+.holiday-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--tao-text-muted);
+}
+
+.holiday-empty-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+/* 轻提示浮条 */
+.toast {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 17, 22, 0.92);
+  color: #f8fafc;
+  font-size: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+  z-index: 40;
+  white-space: nowrap;
+}
+
+.toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (max-width: 700px) {
+  .lunar-span-pill,
+  .kbd-hint {
+    display: none;
+  }
+}

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>日历与假期</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="cal-workspace">
+      <!-- 顶部导航栏 -->
+      <header class="cal-header">
+        <div class="cal-title-wrap">
+          <button
+            id="btn-ym-trigger"
+            class="month-trigger"
+            type="button"
+            aria-expanded="false"
+            aria-haspopup="dialog"
+            title="点击快速切换年月"
+          >
+            <span id="header-ym">—</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+          <span id="header-lunar-span" class="lunar-span-pill">—</span>
+
+          <!-- 年月快选浮层 -->
+          <div id="ym-popover" class="ym-popover" role="dialog" aria-label="选择年月" hidden>
+            <div class="ym-year-bar">
+              <button id="ym-prev-year" class="tao-btn tao-btn-icon tao-btn-xs" type="button" aria-label="上一年">‹</button>
+              <input id="ym-year-input" class="ym-year-input" type="number" min="1901" max="2099" aria-label="年份" />
+              <button id="ym-next-year" class="tao-btn tao-btn-icon tao-btn-xs" type="button" aria-label="下一年">›</button>
+            </div>
+            <div id="ym-months" class="ym-months"></div>
+            <div class="ym-quick-years">
+              <span>快速跳转</span>
+              <div id="ym-quick-buttons" class="ym-quick-buttons"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cal-controls">
+          <div class="seg-group" role="group" aria-label="每周起始日">
+            <button id="btn-week-mon" class="seg-btn is-active" type="button">周一</button>
+            <button id="btn-week-sun" class="seg-btn" type="button">周日</button>
+          </div>
+          <div class="nav-group">
+            <button id="btn-prev-month" class="tao-btn tao-btn-icon" type="button" title="上个月 ([)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+            <button id="btn-today" class="tao-btn tao-btn-primary" type="button" title="回到今天 (T)">今天</button>
+            <button id="btn-next-month" class="tao-btn tao-btn-icon" type="button" title="下个月 (])">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 主双栏内容区 -->
+      <div class="cal-body">
+        <!-- 左栏：月历网格 -->
+        <section class="cal-card" aria-label="月历">
+          <div id="weekday-row" class="weekday-row"></div>
+          <div id="days-grid" class="days-grid" role="grid"></div>
+          <footer class="grid-footer">
+            <div class="legend-list">
+              <span class="legend-item"><span class="legend-chip is-rest">休</span>法定放假</span>
+              <span class="legend-item"><span class="legend-chip is-work">班</span>调休上班</span>
+              <span class="legend-item"><span class="legend-dot is-term"></span>节气</span>
+              <span class="legend-item"><span class="legend-dot is-fest"></span>节日</span>
+            </div>
+            <span class="kbd-hint">← ↑ ↓ → 移动 · [ ] 切月 · T 今天</span>
+          </footer>
+        </section>
+
+        <!-- 右栏：日期详情 + 年度假期 -->
+        <aside class="side-stack">
+          <section class="cal-card detail-card" aria-label="选中日期详情">
+            <div class="detail-top">
+              <div class="detail-date-block">
+                <div class="detail-date-row">
+                  <span id="detail-date-main" class="detail-date-main">—</span>
+                  <span id="detail-rel" class="detail-rel">—</span>
+                </div>
+                <div id="detail-sub-meta" class="detail-sub-meta">—</div>
+              </div>
+              <button id="btn-copy-day" class="tao-btn tao-btn-xs" type="button" title="复制当天公历、农历与假期摘要">复制</button>
+            </div>
+
+            <div class="detail-lunar-box">
+              <div id="detail-lunar-main" class="detail-lunar-main">—</div>
+              <div id="detail-ganzhi" class="detail-ganzhi">—</div>
+            </div>
+
+            <div id="detail-tags" class="detail-tags"></div>
+
+            <div class="detail-footnote">
+              <span id="detail-term-hint">—</span>
+              <span id="detail-year-stats">—</span>
+            </div>
+          </section>
+
+          <section class="cal-card holiday-card" aria-label="年度假期安排">
+            <div class="holiday-head">
+              <span id="holiday-title" class="holiday-title">假期安排</span>
+              <div class="holiday-head-actions">
+                <span id="sync-status-pill" class="sync-pill" title="节假日数据来源">
+                  <span id="sync-dot" class="sync-dot" aria-hidden="true"></span>
+                  <span id="sync-label">内置</span>
+                </span>
+                <button
+                  id="btn-refresh-holidays"
+                  class="tao-btn tao-btn-icon tao-btn-xs sync-refresh-btn"
+                  type="button"
+                  title="联网同步当前年份假期数据"
+                  aria-label="刷新假期数据"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                    <path d="M21 3v6h-6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div id="next-holiday-strip" class="next-holiday-strip" role="button" tabindex="0" hidden></div>
+            <div id="holiday-list" class="holiday-list"></div>
+          </section>
+        </aside>
+      </div>
+
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
