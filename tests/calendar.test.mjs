@@ -5,6 +5,7 @@ import {
   getLunarDate,
   getMonthLunarSpan,
   getSolarTermOnDate,
+  getTodayCountdown,
   getYearSolarTerms,
   isValidYmd,
   parseYmd,
@@ -165,4 +166,29 @@ test("快捷唤醒词解析支持日期、年月、年份、节日与今天", ()
   assert.deepEqual(parseInitialCalendarQuery("春节"), { holidayKeyword: "春节" });
   assert.deepEqual(parseInitialCalendarQuery("今天"), { today: true });
   assert.equal(parseInitialCalendarQuery("2026-02-30"), null);
+});
+
+test("今日倒计时精确到秒并处理子秒与午夜边界", () => {
+  assert.deepEqual(getTodayCountdown(new Date(2026, 11, 23, 17, 48, 11, 0)), {
+    totalSeconds: 22309,
+    hours: 6,
+    minutes: 11,
+    seconds: 49,
+    text: "06:11:49",
+  });
+  assert.deepEqual(getTodayCountdown(new Date(2026, 11, 23, 23, 59, 59, 400)), {
+    totalSeconds: 1,
+    hours: 0,
+    minutes: 0,
+    seconds: 1,
+    text: "00:00:01",
+  });
+  assert.deepEqual(getTodayCountdown(new Date(2026, 11, 23, 0, 0, 0, 0)), {
+    totalSeconds: 86400,
+    hours: 24,
+    minutes: 0,
+    seconds: 0,
+    text: "24:00:00",
+  });
+  assert.equal(getTodayCountdown(new Date(2026, 11, 23, 12, 0, 0, 20)).text, "12:00:00");
 });

@@ -178,6 +178,30 @@ export function getTodayYmd(now = new Date()) {
   };
 }
 
+export function getTodayCountdown(now = new Date()) {
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  const diffMs = Math.max(0, nextMidnight.getTime() - now.getTime());
+  const totalSeconds = Math.ceil(diffMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return {
+    totalSeconds,
+    hours,
+    minutes,
+    seconds,
+    text: `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`,
+  };
+}
+
 export function getIsoWeek(y, m, d) {
   const dt = new Date(Date.UTC(y, m - 1, d));
   const dayNum = dt.getUTCDay() || 7;

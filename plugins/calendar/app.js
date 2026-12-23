@@ -11,6 +11,7 @@ import {
   getMonthLunarSpan,
   getNextSolarTerm,
   getSolarTermOnDate,
+  getTodayCountdown,
   getTodayYmd,
   pad2,
   ymdKey,
@@ -68,9 +69,11 @@ let isHostConnected = false;
 let toastTimer = null;
 let savePrefsTimer = null;
 let saveHolidaysTimer = null;
+let countdownTimer = null;
+let mosaicCountdownValueEl = null;
 
-const today = getTodayYmd();
-const todayDn = ymdToDn(today.year, today.month, today.day);
+let today = getTodayYmd();
+let todayDn = ymdToDn(today.year, today.month, today.day);
 
 const state = {
   viewYear: today.year,
@@ -575,6 +578,19 @@ function renderMosaicCard() {
   }
   grid.appendChild(frag);
 
+  const footer = createEl("div", "mosaic-footer");
+
+  const countdown = createEl("div", "mosaic-countdown");
+  countdown.title = "距离今日结束（次日 00:00）剩余时间";
+  countdown.appendChild(createEl("span", "mosaic-countdown-label", "今日剩"));
+  const countdownVal = createEl(
+    "span",
+    "mosaic-countdown-time",
+    getTodayCountdown().text,
+  );
+  countdown.appendChild(countdownVal);
+  mosaicCountdownValueEl = countdownVal;
+
   const legend = createEl("div", "mosaic-legend");
   for (const [dotCls, label] of [
     ["is-past", "已过"],
@@ -587,7 +603,37 @@ function renderMosaicCard() {
     legend.appendChild(item);
   }
 
-  mosaicCardEl.replaceChildren(head, grid, legend);
+  footer.append(countdown, legend);
+  mosaicCardEl.replaceChildren(head, grid, footer);
+}
+
+function syncTodayClock() {
+  const now = new Date();
+  const nextToday = getTodayYmd(now);
+  const nextTodayDn = ymdToDn(nextToday.year, nextToday.month, nextToday.day);
+  if (nextTodayDn !== todayDn) {
+    const yearChanged = nextToday.year !== today.year;
+    today = nextToday;
+    todayDn = nextTodayDn;
+    renderAll();
+    if (yearChanged) {
+      void syncHolidayYear(today.year, { silent: true });
+      void syncHolidayYear(today.year + 1, { silent: true });
+    }
+  }
+  if (mosaicCountdownValueEl) {
+    mosaicCountdownValueEl.textContent = getTodayCountdown(now).text;
+  }
+  return now;
+}
+
+function scheduleCountdownTick() {
+  clearTimeout(countdownTimer);
+  countdownTimer = null;
+  if (document.hidden) return;
+  const now = syncTodayClock();
+  const delay = 1000 - now.getMilliseconds() + 20;
+  countdownTimer = setTimeout(scheduleCountdownTick, delay);
 }
 
 // 强绑定真实 today，只展示距离今天最近且尚未结束的那一个假期。
@@ -710,6 +756,8 @@ function shiftMonth(delta) {
 
 function jumpToday() {
   const now = getTodayYmd();
+  today = now;
+  todayDn = ymdToDn(now.year, now.month, now.day);
   state.viewYear = now.year;
   state.viewMonth = now.month;
   state.selected = { ...now };
@@ -911,6 +959,17 @@ try {
 }
 
 renderAll();
+scheduleCountdownTick();
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearTimeout(countdownTimer);
+    countdownTimer = null;
+  } else {
+    scheduleCountdownTick();
+  }
+});
+window.addEventListener("focus", scheduleCountdownTick);
 
 void (async () => {
   const ctx = await tao.ready();
