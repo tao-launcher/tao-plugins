@@ -3,13 +3,17 @@ import {
   BILINGUAL_CATALOG,
   CORE_INDICES,
   QUICK_PICK_IDS,
+  computeSeriesXRatios,
   currencyForMarket,
   downsampleSeries,
   fetchBatchQuotes,
   fetchStockTrend,
   formatLargeNumber,
   formatVolume,
+  getExchangeClockLabel,
+  getIntradaySessionConfig,
   getMarketTradingStatus,
+  parseTimeOfDayMinutes,
   priceDecimals,
   searchLocalCatalog,
   searchStocks,
@@ -299,26 +303,31 @@ async function restoreState() {
 }
 
 // ---------- SVG Chart Builders ----------
-function buildSparklineSvg(entry, quote, dir) {
+function buildSparklineSvg(stock, entry, quote, dir) {
   const width = 66;
   const height = 22;
   const rawPts = entry?.points;
-  let prices = Array.isArray(rawPts) && rawPts.length >= 2
-    ? downsampleSeries(rawPts, 28).map((p) => p.price)
+  let points = Array.isArray(rawPts) && rawPts.length >= 2
+    ? downsampleSeries(rawPts, 28)
     : null;
 
-  if (!prices && quote && quote.price > 0) {
+  if (!points && quote && quote.price > 0) {
     const pc = quote.prevClose || quote.price;
     const op = quote.open || pc;
-    prices = [pc, op, (op + quote.price) / 2, quote.price];
+    points = [pc, op, (op + quote.price) / 2, quote.price].map((price) => ({
+      label: "",
+      price,
+    }));
   }
 
-  if (!prices || prices.length < 2) {
+  if (!points || points.length < 2) {
     return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
       <line x1="2" y1="11" x2="${width - 2}" y2="11" stroke="var(--tao-border)" stroke-dasharray="2 2" stroke-width="1" />
     </svg>`;
   }
 
+  const prices = points.map((p) => p.price);
+  const xRatios = computeSeriesXRatios(stock?.market, points, "1D");
   const prevClose = entry?.prevClose ?? quote?.prevClose ?? prices[0];
   const all = [...prices, prevClose];
   const min = Math.min(...all);
@@ -326,7 +335,7 @@ function buildSparklineSvg(entry, quote, dir) {
   const span = max - min || 1;
   const pts = prices
     .map((v, i) => {
-      const x = (i / (prices.length - 1)) * (width - 4) + 2;
+      const x = xRatios[i] * (width - 4) + 2;
       const y = height - 3 - ((v - min) / span) * (height - 6);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
@@ -386,8 +395,9 @@ function buildDetailChartSvg(stock, quote, trendEntry) {
   const max = Math.max(...all);
   const span = max - min || 1;
 
+  const xRatios = computeSeriesXRatios(stock.market, points, chartRange);
   const coords = points.map((p, i) => {
-    const x = (i / (points.length - 1)) * (width - 8) + 4;
+    const x = xRatios[i] * (width - 8) + 4;
     const y = height - 6 - ((p.price - min) / span) * (height - 14);
     return [x, y];
   });
@@ -592,7 +602,7 @@ function renderWatchlist() {
         </div>
 
         <div class="sparkline-cell">
-          ${buildSparklineSvg(sparkEntry, q, dir)}
+          ${buildSparklineSvg(stock, sparkEntry, q, dir)}
         </div>
 
         <div class="price-cell">
@@ -663,20 +673,20 @@ function renderDetailPane() {
           ? "近 30 日日线收盘走势"
           : "近 25 个交易日日K收盘走势";
 
+  const sessionCfg = chartRange === "1D" ? getIntradaySessionConfig(stock.market) : null;
   const axisLabels =
     chartRange === "1D"
-      ? isCrypto
-        ? ["24H前", "12H前", "现在"]
-        : stock.market === "US"
-          ? ["09:30 ET", "12:45", "16:00"]
-          : stock.market === "HK"
-            ? ["09:30", "12:00/13:00", "16:00"]
-            : ["09:30", "11:30/13:00", "15:00"]
+      ? sessionCfg
+        ? sessionCfg.axisLabels
+        : ["24H前", "12H前", "现在"]
       : [
           chartBuilt.points[0]?.label?.slice(0, 5) || "",
           "",
           chartBuilt.points[chartBuilt.points.length - 1]?.label?.slice(0, 5) || "",
         ];
+  const chartWidth = chartBuilt.width || 264;
+  const midRatio = sessionCfg ? sessionCfg.midRatio : 0.5;
+  const midLeftPct = (((midRatio * (chartWidth - 8)) + 4) / chartWidth) * 100;
 
   const priceHero = q
     ? `${stock.currency}${formatPrice(stock, q.price)}`
@@ -734,7 +744,11 @@ function renderDetailPane() {
       </div>
       <div class="chart-axis">
         <span>${escapeHtml(axisLabels[0])}</span>
-        <span>${escapeHtml(axisLabels[1])}</span>
+        ${
+          axisLabels[1]
+            ? `<span class="chart-axis-mid" style="left:${midLeftPct.toFixed(2)}%">${escapeHtml(axisLabels[1])}</span>`
+            : ""
+        }
         <span>${escapeHtml(axisLabels[2])}</span>
       </div>
     </div>
@@ -845,6 +859,8 @@ async function refreshAllQuotes(isManual = false) {
     }
 
     tickFlashById.clear();
+    const now = new Date();
+    const stockById = new Map(watchlist.map((s) => [s.id, s]));
     for (const [id, nextQuote] of quotes.entries()) {
       const prevQuote = quotesById.get(id);
       if (
@@ -859,12 +875,34 @@ async function refreshAllQuotes(isManual = false) {
       }
       quotesById.set(id, nextQuote);
 
-      // Append live point to existing 1D sparkline buffer
+      // Update live point in existing 1D sparkline buffer using exchange timezone
+      const stock = stockById.get(id);
       const sp = sparklinesById.get(id);
-      if (sp && Array.isArray(sp.points) && sp.points.length > 0) {
+      if (
+        stock &&
+        sp &&
+        Array.isArray(sp.points) &&
+        sp.points.length > 0 &&
+        getMarketTradingStatus(stock.market, now).kind === "live"
+      ) {
         const last = sp.points[sp.points.length - 1];
-        if (Math.abs(last.price - nextQuote.price) > 0.00005) {
-          sp.points.push({ label: formatNowTime().slice(0, 5), price: nextQuote.price });
+        if (stock.market === "CRYPTO") {
+          last.price = nextQuote.price;
+        } else {
+          const nextLabel = getExchangeClockLabel(stock.market, now);
+          const nextDate = nextLabel.slice(0, 10);
+          const lastDate = /^\d{4}-\d{2}-\d{2}\s/.test(last.label)
+            ? last.label.slice(0, 10)
+            : "";
+          const lastMins = parseTimeOfDayMinutes(last.label);
+          const nextMins = parseTimeOfDayMinutes(nextLabel);
+          if ((!lastDate || lastDate === nextDate) && lastMins !== null && nextMins !== null) {
+            if (nextMins === lastMins) {
+              last.price = nextQuote.price;
+            } else if (nextMins > lastMins) {
+              sp.points.push({ label: nextLabel, price: nextQuote.price });
+            }
+          }
         }
       }
     }
@@ -1247,7 +1285,16 @@ detailPane.addEventListener("mousemove", (event) => {
   const rect = wrap.getBoundingClientRect();
   if (rect.width <= 0) return;
   const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  const idx = Math.round(ratio * (activeChartState.points.length - 1));
+  const targetX = ratio * activeChartState.width;
+  let idx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < activeChartState.coords.length; i++) {
+    const dist = Math.abs(activeChartState.coords[i][0] - targetX);
+    if (dist <= bestDist) {
+      bestDist = dist;
+      idx = i;
+    }
+  }
   const pt = activeChartState.points[idx];
   const coord = activeChartState.coords[idx];
   if (!pt || !coord) return;

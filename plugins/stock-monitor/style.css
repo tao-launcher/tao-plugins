@@ -1120,11 +1120,20 @@ mark {
 }
 
 .chart-axis {
+  position: relative;
   display: flex;
   justify-content: space-between;
+  min-height: 14px;
   font-family: var(--tao-font-mono);
   font-size: 10px;
   color: var(--tao-text-muted);
+}
+
+.chart-axis-mid {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
 }
 
 .metrics-grid {

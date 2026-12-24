@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  computeSeriesXRatios,
   downsampleSeries,
   fetchBatchQuotes,
   fetchStockTrend,
   formatLargeNumber,
   formatVolume,
+  getExchangeClockLabel,
+  getIntradayProgress,
   getMarketTradingStatus,
   normalizeEastmoneySuggestItem,
   normalizeSearchInput,
@@ -14,6 +17,7 @@ import {
   parseEastmoneyBatchQuotes,
   parseTencentQuotes,
   parseTencentSmartbox,
+  parseTimeOfDayMinutes,
   priceDecimals,
   searchLocalCatalog,
   searchStocks,
@@ -324,4 +328,88 @@ test("股票与加密货币：加密货币检索、Binance 与 CoinGecko 容灾�
   assert.equal(formatLargeNumber(1.97e12), "1.97万亿");
   assert.equal(formatVolume(24100, "CRYPTO", "BTC"), "2.4万 BTC");
   assert.equal(getMarketTradingStatus("CRYPTO", new Date("2026-12-13T02:00:00Z")).kind, "live");
+});
+
+test("股票与加密货币：分时曲线横轴按各市场交易时段映射时间比例", () => {
+  assert.equal(parseTimeOfDayMinutes("2026-12-24 11:41"), 701);
+  assert.equal(parseTimeOfDayMinutes("09:30"), 570);
+  assert.equal(parseTimeOfDayMinutes("2026-12-24"), null);
+
+  // HK: 09:30-12:00 (150m) + 13:00-16:00 (180m) = 330m
+  assert.equal(getIntradayProgress("HK", "2026-12-24 09:20"), 0);
+  assert.equal(getIntradayProgress("HK", "2026-12-24 09:30"), 0);
+  assert.ok(Math.abs(getIntradayProgress("HK", "2026-12-24 11:41") - 131 / 330) < 1e-9);
+  assert.ok(Math.abs(getIntradayProgress("HK", "2026-12-24 12:00") - 150 / 330) < 1e-9);
+  assert.ok(Math.abs(getIntradayProgress("HK", "2026-12-24 12:30") - 150 / 330) < 1e-9);
+  assert.ok(Math.abs(getIntradayProgress("HK", "2026-12-24 13:00") - 150 / 330) < 1e-9);
+  assert.ok(Math.abs(getIntradayProgress("HK", "2026-12-24 14:30") - 240 / 330) < 1e-9);
+  assert.equal(getIntradayProgress("HK", "2026-12-24 16:08"), 1);
+
+  // CN: 09:30-11:30 (120m) + 13:00-15:00 (120m) = 240m
+  assert.equal(getIntradayProgress("CN", "11:30"), 0.5);
+  assert.equal(getIntradayProgress("CN", "12:15"), 0.5);
+  assert.equal(getIntradayProgress("CN", "13:00"), 0.5);
+  assert.equal(getIntradayProgress("CN", "14:00"), 0.75);
+  assert.equal(getIntradayProgress("CN", "15:00"), 1);
+
+  // US: 09:30-16:00 (390m)
+  assert.equal(getIntradayProgress("US", "2026-12-23 09:30"), 0);
+  assert.equal(getIntradayProgress("US", "2026-12-23 12:45"), 0.5);
+  assert.equal(getIntradayProgress("US", "2026-12-23 16:00"), 1);
+
+  // computeSeriesXRatios uses session time for equity 1D, falls back to uniform for daily/5D/CRYPTO
+  const hkRatios = computeSeriesXRatios(
+    "HK",
+    [
+      { label: "2026-12-24 09:30", price: 24.7 },
+      { label: "2026-12-24 11:41", price: 25.16 },
+    ],
+    "1D",
+  );
+  assert.equal(hkRatios[0], 0);
+  assert.ok(Math.abs(hkRatios[1] - 131 / 330) < 1e-9);
+
+  assert.deepEqual(
+    computeSeriesXRatios(
+      "HK",
+      [
+        { label: "2026-12-23", price: 24.5 },
+        { label: "2026-12-24", price: 25.16 },
+      ],
+      "1D",
+    ),
+    [0, 1],
+  );
+  assert.deepEqual(
+    computeSeriesXRatios(
+      "CRYPTO",
+      [
+        { label: "09:30", price: 1 },
+        { label: "11:41", price: 2 },
+      ],
+      "1D",
+    ),
+    [0, 1],
+  );
+  assert.deepEqual(
+    computeSeriesXRatios(
+      "HK",
+      [
+        { label: "2026-12-24 09:30", price: 1 },
+        { label: "2026-12-24 11:41", price: 2 },
+      ],
+      "5D",
+    ),
+    [0, 1],
+  );
+
+  // Exchange timezone clock formatting
+  assert.equal(
+    getExchangeClockLabel("HK", new Date("2026-12-24T03:41:20Z")),
+    "2026-12-24 11:41",
+  );
+  assert.equal(
+    getExchangeClockLabel("US", new Date("2026-12-23T17:45:00Z")),
+    "2026-12-23 12:45",
+  );
 });

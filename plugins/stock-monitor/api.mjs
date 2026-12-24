@@ -1361,6 +1361,129 @@ export function parseTencentKline(payload, tencentCode) {
   return points.length > 0 ? { points, prevClose } : null;
 }
 
+export const MARKET_INTRADAY_SESSIONS = {
+  CN: {
+    timezone: "Asia/Shanghai",
+    segments: [
+      [570, 690], // 09:30 - 11:30 (120m)
+      [780, 900], // 13:00 - 15:00 (120m)
+    ],
+    totalMinutes: 240,
+    axisLabels: ["09:30", "11:30/13:00", "15:00"],
+    midRatio: 120 / 240,
+  },
+  HK: {
+    timezone: "Asia/Shanghai",
+    segments: [
+      [570, 720], // 09:30 - 12:00 (150m)
+      [780, 960], // 13:00 - 16:00 (180m)
+    ],
+    totalMinutes: 330,
+    axisLabels: ["09:30", "12:00/13:00", "16:00"],
+    midRatio: 150 / 330,
+  },
+  US: {
+    timezone: "America/New_York",
+    segments: [
+      [570, 960], // 09:30 - 16:00 (390m)
+    ],
+    totalMinutes: 390,
+    axisLabels: ["09:30 ET", "12:45", "16:00"],
+    midRatio: 195 / 390,
+  },
+};
+
+export function getIntradaySessionConfig(market) {
+  return MARKET_INTRADAY_SESSIONS[market] || null;
+}
+
+export function parseTimeOfDayMinutes(label) {
+  if (typeof label !== "string") return null;
+  const match = /(?:^|\s)(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(label.trim());
+  if (!match) return null;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return hh * 60 + mm;
+}
+
+/**
+ * Map a point timestamp label onto [0, 1] along the market's regular trading session axis.
+ * Lunch breaks collapse cleanly at their exact session split ratio.
+ */
+export function getIntradayProgress(market, label) {
+  const session = getIntradaySessionConfig(market);
+  if (!session) return null;
+  const mins = parseTimeOfDayMinutes(label);
+  if (mins === null) return null;
+
+  let elapsed = 0;
+  for (const [start, end] of session.segments) {
+    if (mins < start) {
+      return elapsed / session.totalMinutes;
+    }
+    if (mins <= end) {
+      return (elapsed + (mins - start)) / session.totalMinutes;
+    }
+    elapsed += end - start;
+  }
+  return 1;
+}
+
+/**
+ * Format current timestamp as "YYYY-MM-DD HH:MM" in the market's exchange timezone.
+ */
+export function getExchangeClockLabel(market, now = new Date()) {
+  const session = getIntradaySessionConfig(market);
+  if (!session) {
+    const yyyy = now.getFullYear();
+    const mo = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mi = String(now.getMinutes()).padStart(2, "0");
+    return `${yyyy}-${mo}-${dd} ${hh}:${mi}`;
+  }
+
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: session.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const map = {};
+  for (const p of parts) map[p.type] = p.value;
+  const hh = String(Number(map.hour) % 24).padStart(2, "0");
+  return `${map.year}-${map.month}-${map.day} ${hh}:${map.minute}`;
+}
+
+/**
+ * Compute normalized [0, 1] x-axis ratios for chart points.
+ * Uses exchange trading session time for equity 1D intraday series, otherwise uniform spacing.
+ */
+export function computeSeriesXRatios(market, points, range = "1D") {
+  if (!Array.isArray(points) || points.length === 0) return [];
+  if (range === "1D" && getIntradaySessionConfig(market)) {
+    const ratios = [];
+    let allValid = true;
+    for (const pt of points) {
+      const r = getIntradayProgress(market, pt?.label);
+      if (r === null) {
+        allValid = false;
+        break;
+      }
+      ratios.push(r);
+    }
+    if (allValid) return ratios;
+  }
+  if (points.length === 1) return [0];
+  return points.map((_, i) => i / (points.length - 1));
+}
+
 export function downsampleSeries(points, maxPoints = 48) {
   if (!Array.isArray(points) || points.length <= maxPoints) {
     return points || [];
