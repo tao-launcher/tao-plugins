@@ -2,22 +2,25 @@ import { tao } from "./sdk.js";
 import {
   DEFAULT_PINNED_IDS,
   TOPICS,
-  compactCachePayload,
   createHttpClient,
   dedupeAndSortArticles,
+  fetchArticleDetail,
   fetchBoardArticles,
   parseInitialNewsQuery,
-  translateArticleToZh,
+  translateDetailToZh,
 } from "./feeds.mjs";
 
-const PREFS_KEY = "news_prefs_v1";
-const CACHE_KEY = "news_cache_v1";
-const SAVED_KEY = "news_saved_v1";
+// Only lightweight preferences & bookmark links are stored locally.
+// News details (article bodies) are NEVER saved locally and are always fetched live over the network.
+const PREFS_KEY = "news_prefs_v2";
+const SAVED_KEY = "news_saved_v2";
+const LEGACY_CACHE_KEY = "news_cache_v1";
+const LEGACY_SAVED_KEY = "news_saved_v1";
 const LOCAL_PREFIX = "com.tao.news-flash.";
 
-const STALE_TTL_MS = 90_000;
+const STALE_TTL_MS = 60_000;
 const AUTO_POLL_MS = 120_000;
-const MAX_SAVED_ITEMS = 60;
+const MAX_SAVED_ITEMS = 80;
 const MAX_READ_IDS = 400;
 
 // DOM Elements
@@ -45,7 +48,7 @@ const syncStatusEl = document.getElementById("sync-status");
 const toastEl = document.getElementById("toast");
 
 let isHostConnected = false;
-const httpText = createHttpClient(tao, () => isHostConnected);
+const httpRequest = createHttpClient(tao, () => isHostConnected);
 
 const state = {
   pinnedIds: [...DEFAULT_PINNED_IDS],
@@ -56,22 +59,32 @@ const state = {
   onlySaved: false,
   selectedId: "",
   readIds: new Set(),
-  savedMap: new Map(), // id -> compact article object
-  translatedOpenIds: new Set(),
-  translatingId: "",
-  articlesByBoard: {}, // boardId -> Article[]
+  savedMap: new Map(), // id -> lightweight link metadata only (no body)
+  articlesByBoard: {}, // in-memory session list headlines only
   boardMeta: new Map(), // boardId -> { loading, error, fetchedAt }
   lastSyncAt: 0,
   syncingCount: 0,
+  // Live-fetched detail state for the currently selected item (never persisted)
+  liveDetail: {
+    articleId: "",
+    loading: false,
+    error: "",
+    data: null, // { subtitle, repo, blocks, comments }
+    translating: false,
+    showZh: false,
+    titleZh: "",
+    blocksZh: null,
+  },
 };
 
 let toastTimer = null;
 let savePrefsTimer = null;
-let saveCacheTimer = null;
+let detailDebounceTimer = null;
+let detailReqSeq = 0;
 let suppressNavClick = false;
 
 /* =========================================================================
- * 1. Utilities, Persistence & Host Bridge Helpers
+ * 1. Utilities, Lightweight Preferences Persistence & Host Bridge
  * ========================================================================= */
 function esc(raw) {
   return String(raw ?? "")
@@ -171,23 +184,29 @@ function hydratePrefs(data) {
   }
 }
 
+function stripToBookmarkMeta(item) {
+  return {
+    id: item.id,
+    boardId: item.boardId,
+    source: item.source,
+    time: item.time,
+    hot: Boolean(item.hot),
+    isEn: Boolean(item.isEn),
+    title: String(item.title || "").slice(0, 180),
+    signal: item.signal,
+    repo: item.repo,
+    url: item.url,
+    detailMeta: item.detailMeta,
+  };
+}
+
 function hydrateSaved(list) {
   if (!Array.isArray(list)) return;
   state.savedMap.clear();
   for (const item of list.slice(0, MAX_SAVED_ITEMS)) {
     if (item?.id && item?.title) {
-      state.savedMap.set(item.id, item);
+      state.savedMap.set(item.id, stripToBookmarkMeta(item));
     }
-  }
-}
-
-function hydrateCache(payload) {
-  if (!payload || typeof payload !== "object") return;
-  if (payload.articlesByBoard && typeof payload.articlesByBoard === "object") {
-    state.articlesByBoard = payload.articlesByBoard;
-  }
-  if (typeof payload.lastSyncAt === "number") {
-    state.lastSyncAt = payload.lastSyncAt;
   }
 }
 
@@ -203,6 +222,17 @@ async function writeStoreJSON(key, value) {
   }
 }
 
+function purgeLegacyLocalArticleCache() {
+  try {
+    localStorage.removeItem(LOCAL_PREFIX + LEGACY_CACHE_KEY);
+    localStorage.removeItem(LOCAL_PREFIX + LEGACY_SAVED_KEY);
+  } catch {}
+  if (isHostConnected) {
+    void tao.storage.remove(LEGACY_CACHE_KEY).catch(() => {});
+    void tao.storage.remove(LEGACY_SAVED_KEY).catch(() => {});
+  }
+}
+
 function scheduleSavePrefs() {
   clearTimeout(savePrefsTimer);
   savePrefsTimer = setTimeout(() => {
@@ -214,51 +244,27 @@ function scheduleSavePrefs() {
   }, 180);
 }
 
-function saveSavedArticles() {
-  const compactList = [...state.savedMap.values()].slice(0, MAX_SAVED_ITEMS).map((a) => ({
-    id: a.id,
-    boardId: a.boardId,
-    source: a.source,
-    time: a.time,
-    hot: Boolean(a.hot),
-    isEn: Boolean(a.isEn),
-    title: String(a.title || "").slice(0, 160),
-    titleZh: a.titleZh,
-    signal: a.signal,
-    repo: a.repo,
-    quotes: a.quotes?.slice(0, 2),
-    body: (a.body || []).slice(0, 3).map((p) => String(p).slice(0, 260)),
-    bodyZh: a.bodyZh,
-    url: a.url,
-  }));
-  void writeStoreJSON(SAVED_KEY, compactList);
-}
-
-function scheduleSaveCache() {
-  clearTimeout(saveCacheTimer);
-  saveCacheTimer = setTimeout(() => {
-    const compacted = compactCachePayload(state.articlesByBoard, 44_000);
-    void writeStoreJSON(CACHE_KEY, {
-      lastSyncAt: state.lastSyncAt,
-      articlesByBoard: compacted,
-    });
-  }, 350);
+function saveSavedBookmarks() {
+  const list = [...state.savedMap.values()]
+    .slice(0, MAX_SAVED_ITEMS)
+    .map(stripToBookmarkMeta);
+  void writeStoreJSON(SAVED_KEY, list);
 }
 
 /* =========================================================================
- * 2. Article Querying, Keyword Matching & Board Refreshing
+ * 2. Live List & On-Demand Real-Time Network Detail Loading
  * ========================================================================= */
-function getAllCachedPool() {
+function getAllSessionHeadlines() {
   const pool = [];
   for (const list of Object.values(state.articlesByBoard)) {
     if (Array.isArray(list)) pool.push(...list);
   }
-  return dedupeAndSortArticles(pool, 240);
+  return dedupeAndSortArticles(pool, 260);
 }
 
 function matchesKeywordBoard(art, board) {
   if (!board?.keywords?.length) return false;
-  const hay = `${art.title} ${art.titleZh || ""} ${(art.body || []).join(" ")} ${art.source}`.toLowerCase();
+  const hay = `${art.title} ${art.source} ${art.repo?.slug || ""}`.toLowerCase();
   return board.keywords.some((kw) => kw && hay.includes(kw.toLowerCase()));
 }
 
@@ -266,7 +272,7 @@ function filterByQuery(items, rawQuery) {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return items;
   return items.filter((a) => {
-    const hay = `${a.title} ${a.titleZh || ""} ${(a.points || []).join(" ")} ${(a.body || []).join(" ")} ${a.source} ${a.repo?.slug || ""}`.toLowerCase();
+    const hay = `${a.title} ${a.source} ${a.repo?.slug || ""}`.toLowerCase();
     return hay.includes(q);
   });
 }
@@ -279,18 +285,18 @@ function getArticlesForBoard(boardId) {
       const b = map.get(pid);
       if (!b) continue;
       if (b.keywords?.length) {
-        combined.push(...getAllCachedPool().filter((a) => matchesKeywordBoard(a, b)));
+        combined.push(...getAllSessionHeadlines().filter((a) => matchesKeywordBoard(a, b)));
       } else if (Array.isArray(state.articlesByBoard[pid])) {
         combined.push(...state.articlesByBoard[pid]);
       }
     }
-    return dedupeAndSortArticles(combined, 80);
+    return dedupeAndSortArticles(combined, 90);
   }
 
   const board = map.get(boardId);
   if (!board) return [];
   if (board.keywords?.length) {
-    return getAllCachedPool().filter((a) => matchesKeywordBoard(a, board));
+    return getAllSessionHeadlines().filter((a) => matchesKeywordBoard(a, board));
   }
   return state.articlesByBoard[boardId] || [];
 }
@@ -305,11 +311,76 @@ function getVisibleArticles() {
 
 function findArticleById(id) {
   if (!id) return null;
-  if (state.savedMap.has(id)) {
-    const live = getAllCachedPool().find((a) => a.id === id);
-    return live || state.savedMap.get(id);
+  const inSession = getAllSessionHeadlines().find((a) => a.id === id);
+  if (inSession) return inSession;
+  return state.savedMap.get(id) || null;
+}
+
+/**
+ * Real-time network fetch for the right-hand reader pane.
+ * Never persisted locally; re-fetched live whenever an item is selected or refreshed.
+ */
+async function triggerLiveDetailFetch(article, { force = false, debounceMs = 0 } = {}) {
+  clearTimeout(detailDebounceTimer);
+  if (!article) {
+    state.liveDetail = {
+      articleId: "",
+      loading: false,
+      error: "",
+      data: null,
+      translating: false,
+      showZh: false,
+      titleZh: "",
+      blocksZh: null,
+    };
+    renderDetailPane();
+    return;
   }
-  return getAllCachedPool().find((a) => a.id === id) || null;
+
+  if (
+    !force &&
+    state.liveDetail.articleId === article.id &&
+    (state.liveDetail.loading || state.liveDetail.data)
+  ) {
+    return;
+  }
+
+  const reqId = ++detailReqSeq;
+  state.liveDetail = {
+    articleId: article.id,
+    loading: true,
+    error: "",
+    data: null,
+    translating: false,
+    showZh: false,
+    titleZh: "",
+    blocksZh: null,
+  };
+  renderDetailPane();
+
+  const runFetch = async () => {
+    try {
+      const detail = await fetchArticleDetail(article, httpRequest);
+      if (reqId !== detailReqSeq) return;
+      state.liveDetail.loading = false;
+      state.liveDetail.data = detail;
+      state.liveDetail.error = "";
+      detailPaneEl.scrollTop = 0;
+      renderDetailPane();
+    } catch (err) {
+      if (reqId !== detailReqSeq) return;
+      state.liveDetail.loading = false;
+      state.liveDetail.error =
+        err instanceof Error ? err.message : "实时正文加载超时";
+      renderDetailPane();
+    }
+  };
+
+  if (debounceMs > 0) {
+    detailDebounceTimer = setTimeout(() => void runFetch(), debounceMs);
+  } else {
+    await runFetch();
+  }
 }
 
 async function refreshSingleBoard(board, force = false) {
@@ -325,20 +396,10 @@ async function refreshSingleBoard(board, force = false) {
   renderStatusOnly();
 
   try {
-    const items = await fetchBoardArticles(board, httpText);
-    // Preserve cached translations on refreshed items
-    const prevById = new Map((state.articlesByBoard[board.id] || []).map((a) => [a.id, a]));
-    for (const it of items) {
-      const prev = prevById.get(it.id);
-      if (prev?.titleZh) {
-        it.titleZh = prev.titleZh;
-        it.bodyZh = prev.bodyZh;
-      }
-    }
+    const items = await fetchBoardArticles(board, httpRequest);
     state.articlesByBoard[board.id] = items;
     state.lastSyncAt = Date.now();
     state.boardMeta.set(board.id, { loading: false, error: null, fetchedAt: Date.now() });
-    scheduleSaveCache();
     return true;
   } catch (err) {
     state.boardMeta.set(board.id, {
@@ -369,7 +430,6 @@ async function refreshActiveScope(manual = false) {
   } else {
     const cur = map.get(state.activeBoard);
     if (cur?.keywords?.length) {
-      // Keyword board aggregates across pinned official/RSS boards
       targets = state.pinnedIds
         .map((id) => map.get(id))
         .filter((b) => b && !b.keywords?.length);
@@ -379,11 +439,18 @@ async function refreshActiveScope(manual = false) {
     }
   }
 
-  if (!targets.length) return;
-  const results = await Promise.all(targets.map((b) => refreshSingleBoard(b, manual)));
-  if (manual) {
-    const anyOk = results.some(Boolean);
-    showToast(anyOk ? "已同步最新快讯" : "部分源暂不可达，已显示缓存");
+  if (targets.length > 0) {
+    const results = await Promise.all(targets.map((b) => refreshSingleBoard(b, manual)));
+    if (manual) {
+      const anyOk = results.some(Boolean);
+      showToast(anyOk ? "已实时刷新最新列表与正文" : "网络请求受限，请稍后重试");
+    }
+  }
+
+  // On manual refresh, also re-pull the currently selected article's detail live
+  if (manual && state.selectedId) {
+    const cur = findArticleById(state.selectedId);
+    if (cur) void triggerLiveDetailFetch(cur, { force: true });
   }
 }
 
@@ -398,17 +465,17 @@ function updateNavOverflowMask() {
 function renderStatusOnly() {
   if (state.syncingCount > 0) {
     liveDotEl.className = "live-dot is-syncing";
-    syncStatusEl.textContent = "正在同步…";
+    syncStatusEl.textContent = "正在实时同步…";
     return;
   }
   if (state.lastSyncAt > 0) {
     liveDotEl.className = "live-dot";
-    syncStatusEl.textContent = `实时同步 · ${clockTime(state.lastSyncAt)}`;
+    syncStatusEl.textContent = `实时在线 · ${clockTime(state.lastSyncAt)}`;
   } else {
     const activeMeta = state.boardMeta.get(state.activeBoard);
     if (activeMeta?.error) {
       liveDotEl.className = "live-dot is-offline";
-      syncStatusEl.textContent = "网络受限 · 点击刷新重试";
+      syncStatusEl.textContent = "连接受限 · 点击刷新重试";
     } else {
       liveDotEl.className = "live-dot";
       syncStatusEl.textContent = "准备就绪";
@@ -439,7 +506,7 @@ function renderFilterNotice() {
   if (state.onlySaved) {
     filterNoticeEl.hidden = false;
     filterNoticeEl.innerHTML = `
-      <span>★ 正在查看收藏夹（共 ${state.savedMap.size} 条）</span>
+      <span>★ 正在查看收藏夹（共 ${state.savedMap.size} 条，点击即实时拉取正文）</span>
       <button class="text-link-btn" id="btn-exit-saved" type="button">返回全部</button>
     `;
     document.getElementById("btn-exit-saved")?.addEventListener("click", () => {
@@ -463,7 +530,7 @@ function renderListAndDetail() {
     (state.syncingCount > 0 || activeMeta?.loading);
 
   if (isInitialLoading) {
-    newsListEl.innerHTML = Array.from({ length: 6 })
+    newsListEl.innerHTML = Array.from({ length: 7 })
       .map(
         () => `
         <div class="skeleton-row">
@@ -473,15 +540,14 @@ function renderListAndDetail() {
       `,
       )
       .join("");
-    detailPaneEl.innerHTML = `<div class="empty-state">正在拉取实时快讯…</div>`;
+    detailPaneEl.innerHTML = `<div class="empty-state">正在从网络拉取实时快讯…</div>`;
     return;
   }
 
   if (list.length === 0) {
-    // Check cross-board search hits when searching inside a single board
     let crossBoardHintHtml = "";
     if (state.query.trim() && !state.onlySaved && state.activeBoard !== "ALL") {
-      const globalHits = filterByQuery(getAllCachedPool(), state.query);
+      const globalHits = filterByQuery(getAllSessionHeadlines(), state.query);
       if (globalHits.length > 0) {
         crossBoardHintHtml = `
           <button class="sm-btn is-on" id="btn-search-all" type="button">
@@ -492,7 +558,7 @@ function renderListAndDetail() {
     }
 
     const emptyMsg = state.onlySaved
-      ? "暂无收藏快讯，浏览时按 S 键或点击「☆ 收藏」即可保存"
+      ? "暂无收藏快讯，浏览时按 S 键或点击「☆ 收藏」即可保存链接"
       : state.query.trim()
         ? "当前板块未搜到匹配快讯"
         : activeMeta?.error
@@ -505,7 +571,7 @@ function renderListAndDetail() {
         ${crossBoardHintHtml}
         ${
           !state.onlySaved && !state.query.trim()
-            ? `<button class="sm-btn" id="btn-retry-board" type="button">重新加载</button>`
+            ? `<button class="sm-btn" id="btn-retry-board" type="button">重新拉取</button>`
             : ""
         }
       </div>
@@ -519,7 +585,7 @@ function renderListAndDetail() {
       void refreshActiveScope(true);
     });
 
-    detailPaneEl.innerHTML = `<div class="empty-state">选择左侧条目即可速看正文</div>`;
+    detailPaneEl.innerHTML = `<div class="empty-state">选择左侧条目即可实时拉取新闻全文</div>`;
     return;
   }
 
@@ -536,7 +602,6 @@ function renderListAndDetail() {
     .map((a) => {
       const isSel = a.id === state.selectedId;
       const isRead = state.readIds.has(a.id);
-      const showZh = a.isEn && state.translatedOpenIds.has(a.id) && a.titleZh;
       const bName = map.get(a.boardId)?.name;
       const prefix = showBoardPrefix && bName ? `${bName} · ` : "";
 
@@ -548,7 +613,7 @@ function renderListAndDetail() {
           aria-selected="${isSel}"
         >
           <h4 class="news-title">
-            ${a.hot ? '<i class="hot-indicator" title="重点快讯"></i>' : ""}${markQuery(showZh ? a.titleZh : a.title)}
+            ${a.hot ? '<i class="hot-indicator" title="重点快讯"></i>' : ""}${markQuery(a.title)}
           </h4>
           <div class="news-meta">
             <span class="news-meta-left">${esc(prefix + a.source)} · ${relTime(a.time)}</span>
@@ -566,77 +631,125 @@ function renderListAndDetail() {
     .join("");
 
   const cur = list.find((a) => a.id === state.selectedId) || list[0];
-  renderDetail(cur, map);
+  if (state.liveDetail.articleId !== cur.id) {
+    void triggerLiveDetailFetch(cur, { force: true });
+  } else {
+    renderDetailPane();
+  }
 }
 
-function renderDetail(cur, map) {
+function renderBlocksHtml(blocks) {
+  if (!Array.isArray(blocks) || !blocks.length) return "";
+  return blocks
+    .map((b) => {
+      switch (b.type) {
+        case "h":
+          return `<h3 class="detail-h3">${markQuery(b.text)}</h3>`;
+        case "quote":
+          return `<blockquote class="detail-quote">${markQuery(b.text)}</blockquote>`;
+        case "li":
+          return `<ul class="detail-list">${(b.items || [])
+            .map((it) => `<li>${markQuery(it)}</li>`)
+            .join("")}</ul>`;
+        case "code":
+          return `<pre class="detail-code"><code>${esc(b.text)}</code></pre>`;
+        case "img":
+          return `<img class="detail-img" src="${esc(b.src)}" alt="${esc(b.alt || "")}" loading="lazy" referrerpolicy="no-referrer" />`;
+        case "p":
+        default:
+          return `<p class="detail-p">${markQuery(b.text)}</p>`;
+      }
+    })
+    .join("");
+}
+
+function renderDetailPane() {
+  const cur = findArticleById(state.selectedId) || getVisibleArticles()[0];
   if (!cur) {
-    detailPaneEl.innerHTML = "";
+    detailPaneEl.innerHTML = `<div class="empty-state">选择左侧新闻即可实时加载详情</div>`;
     return;
   }
 
+  const map = allBoardsMap();
   const isSaved = state.savedMap.has(cur.id);
-  const isTranslating = state.translatingId === cur.id;
-  const showZh = cur.isEn && state.translatedOpenIds.has(cur.id) && Boolean(cur.titleZh);
   const bName = map.get(cur.boardId)?.name || "快讯";
+  const ld = state.liveDetail.articleId === cur.id ? state.liveDetail : null;
+  const detailData = ld?.data || null;
+  const showZh = Boolean(ld?.showZh && ld?.blocksZh);
 
-  const repoBlock = cur.repo
+  const activeRepo = detailData?.repo || cur.repo;
+  const repoBlock = activeRepo
     ? `
       <div class="detail-card repo-bar">
         <div>
-          <strong style="color:var(--star-text)">${esc(cur.repo.slug)}</strong>
-          <span style="color:var(--tao-text-muted);margin-left:8px">${esc(cur.repo.lang)} · ★ ${esc(cur.repo.stars)} (${esc(cur.repo.today)})</span>
+          <strong style="color:var(--star-text)">${esc(activeRepo.slug)}</strong>
+          <span style="color:var(--tao-text-muted);margin-left:8px">${esc(activeRepo.lang)} · ★ ${esc(activeRepo.stars)} (${esc(activeRepo.today)})</span>
         </div>
-        <button class="sm-btn" data-copy="${esc(cur.repo.cmd)}" type="button">复制 git clone</button>
+        <button class="sm-btn" data-copy="${esc(activeRepo.cmd)}" type="button">复制 git clone</button>
       </div>
     `
     : "";
 
-  const pointsBlock = cur.points?.length
-    ? `
-      <div class="detail-card">
-        <ul class="summary-points">
-          ${cur.points.map((p) => `<li>${markQuery(p)}</li>`).join("")}
-        </ul>
+  let mainContentHtml = "";
+  if (!ld || ld.loading) {
+    mainContentHtml = `
+      <div class="detail-loading-box" aria-live="polite">
+        <span class="detail-loading-hint">正在从源站实时拉取新闻全文…</span>
+        <div class="detail-sk-line" style="width: 96%"></div>
+        <div class="detail-sk-line" style="width: 91%"></div>
+        <div class="detail-sk-line" style="width: 84%"></div>
+        <div class="detail-sk-line" style="width: 94%"></div>
+        <div class="detail-sk-line" style="width: 66%"></div>
       </div>
-    `
-    : "";
-
-  const quotesBlock = cur.quotes?.length
-    ? `
-      <div class="quote-strip">
-        ${cur.quotes
-          .map(
-            (q) => `
-            <span class="quote-tag">
-              <strong>${esc(q.name)}</strong>
-              ${q.price ? `<span>${esc(q.price)}</span>` : ""}
-              ${q.change ? `<span class="mini-signal ${esc(q.dir || "neutral")}">${esc(q.change)}</span>` : ""}
-            </span>
-          `,
-          )
-          .join("")}
+    `;
+  } else if (ld.error || !detailData) {
+    mainContentHtml = `
+      <div class="detail-error-box">
+        <div>未能直接提取该页面的正文详情（部分站点可能需要浏览器登录验证）。</div>
+        <div style="display:flex;gap:8px">
+          <button class="sm-btn is-on" data-act="retry-detail" type="button">重新拉取正文</button>
+          <button class="sm-btn" data-act="open" type="button">在浏览器打开原文 ↗</button>
+        </div>
       </div>
-    `
-    : "";
+    `;
+  } else {
+    const blocksToRender = showZh ? ld.blocksZh : detailData.blocks;
+    const comments = detailData.comments || [];
+    const commentsHtml = comments.length
+      ? `
+        <section class="comments-section">
+          <div class="comments-heading">💬 实时精选讨论 / 回复（${comments.length}）</div>
+          ${comments
+            .map(
+              (c) => `
+              <div class="comment-item">
+                <div class="comment-author">${esc(c.author)}</div>
+                <div>${markQuery(c.text)}</div>
+              </div>
+            `,
+            )
+            .join("")}
+        </section>
+      `
+      : "";
 
-  const coverBlock = cur.image
-    ? `<img class="detail-cover" id="detail-cover-img" src="${esc(cur.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
-    : "";
+    mainContentHtml = `
+      ${detailData.subtitle ? `<div class="detail-subtitle">${esc(detailData.subtitle)}</div>` : ""}
+      <div class="detail-body">${renderBlocksHtml(blocksToRender)}</div>
+      ${commentsHtml}
+    `;
+  }
 
-  const paragraphs = showZh && cur.bodyZh?.length ? cur.bodyZh : cur.body || [];
-  const commentBlock = cur.comment
-    ? `<div class="hot-comment">💬 ${markQuery(cur.comment)}</div>`
-    : "";
+  const canTranslate = cur.isEn && Boolean(detailData?.blocks?.length);
 
   detailPaneEl.innerHTML = `
     <div class="detail-bar">
       <span class="detail-source">${esc(bName)} · ${esc(cur.source)} · ${clockTime(cur.time)}</span>
       <div class="detail-actions">
         ${
-          cur.isEn
-            ? `<button class="sm-btn ${showZh ? "is-on" : ""}" data-act="trans" type="button" ${isTranslating ? "disabled" : ""} title="快捷键 T">
-                ${isTranslating ? "翻译中…" : showZh ? "原文" : "译成中文"}
+          canTranslate
+            ? `<button class="sm-btn ${showZh ? "is-on" : ""}" data-act="trans" type="button" ${ld?.translating ? "disabled" : ""} title="快捷键 T">
+                ${ld?.translating ? "翻译中…" : showZh ? "原文" : "译成中文"}
               </button>`
             : ""
         }
@@ -649,26 +762,17 @@ function renderDetail(cur, map) {
     </div>
 
     <h2 class="detail-title" data-act="open" title="点击在浏览器中打开原文">
-      ${markQuery(showZh && cur.titleZh ? cur.titleZh : cur.title)}
+      ${markQuery(showZh && ld?.titleZh ? ld.titleZh : cur.title)}
     </h2>
-    ${coverBlock}
     ${repoBlock}
-    ${pointsBlock}
-    ${quotesBlock}
-
-    <div class="detail-paragraphs">
-      ${paragraphs.map((p) => `<p>${markQuery(p)}</p>`).join("")}
-    </div>
-
-    ${commentBlock}
+    ${mainContentHtml}
   `;
 
-  const coverImg = document.getElementById("detail-cover-img");
-  if (coverImg) {
-    coverImg.addEventListener("error", () => {
-      coverImg.hidden = true;
+  detailPaneEl.querySelectorAll(".detail-img").forEach((img) => {
+    img.addEventListener("error", () => {
+      img.hidden = true;
     });
-  }
+  });
 }
 
 function render() {
@@ -843,7 +947,7 @@ function saveCustomBoard() {
 }
 
 /* =========================================================================
- * 5. Actions: Save Bookmark & Live English Translation
+ * 5. Actions: Save Bookmark & Live Full-Detail Translation
  * ========================================================================= */
 function toggleSaveCurrent(article) {
   if (!article) return;
@@ -851,49 +955,63 @@ function toggleSaveCurrent(article) {
     state.savedMap.delete(article.id);
     showToast("已取消收藏");
   } else {
-    state.savedMap.set(article.id, article);
+    state.savedMap.set(article.id, stripToBookmarkMeta(article));
     showToast("★ 已加入收藏");
   }
-  saveSavedArticles();
+  saveSavedBookmarks();
   render();
 }
 
 async function handleToggleTranslation(article) {
-  if (!article || !article.isEn || state.translatingId) return;
-
-  if (state.translatedOpenIds.has(article.id) && article.titleZh) {
-    state.translatedOpenIds.delete(article.id);
-    render();
+  const ld = state.liveDetail;
+  if (!article || !article.isEn || ld.articleId !== article.id || !ld.data?.blocks?.length || ld.translating) {
     return;
   }
 
-  if (article.titleZh) {
-    state.translatedOpenIds.add(article.id);
-    render();
+  if (ld.blocksZh) {
+    ld.showZh = !ld.showZh;
+    renderDetailPane();
     return;
   }
 
-  state.translatingId = article.id;
-  render();
+  ld.translating = true;
+  renderDetailPane();
 
   try {
-    const { titleZh, bodyZh } = await translateArticleToZh(article, httpText);
-    article.titleZh = titleZh;
-    article.bodyZh = bodyZh;
-    if (state.savedMap.has(article.id)) {
-      const savedCopy = state.savedMap.get(article.id);
-      savedCopy.titleZh = titleZh;
-      savedCopy.bodyZh = bodyZh;
-      saveSavedArticles();
-    }
-    state.translatedOpenIds.add(article.id);
-    scheduleSaveCache();
+    const targetId = article.id;
+    const { titleZh, blocksZh } = await translateDetailToZh(
+      article.title,
+      ld.data.blocks,
+      httpRequest,
+    );
+    if (state.liveDetail.articleId !== targetId) return;
+    state.liveDetail.titleZh = titleZh;
+    state.liveDetail.blocksZh = blocksZh;
+    state.liveDetail.showZh = true;
   } catch {
     showToast("翻译服务暂不可用，请稍后重试");
   } finally {
-    state.translatingId = "";
-    render();
+    if (state.liveDetail.articleId === article.id) {
+      state.liveDetail.translating = false;
+      renderDetailPane();
+    }
   }
+}
+
+function buildCopyPayload(article) {
+  const ld = state.liveDetail.articleId === article.id ? state.liveDetail : null;
+  const showZh = Boolean(ld?.showZh && ld?.blocksZh);
+  const title = showZh && ld?.titleZh ? ld.titleZh : article.title;
+  const blocks = showZh ? ld?.blocksZh : ld?.data?.blocks || [];
+  const bodyLines = blocks
+    .map((b) => {
+      if (b.type === "li") return (b.items || []).map((it) => `• ${it}`).join("\n");
+      if (b.text) return b.text;
+      return "";
+    })
+    .filter(Boolean)
+    .slice(0, 18);
+  return [title, ...bodyLines, article.url || ""].filter(Boolean).join("\n\n");
 }
 
 /* =========================================================================
@@ -910,7 +1028,6 @@ async function handleToggleTranslation(article) {
     { passive: true },
   );
 
-  // 1) Top-bar direct tab dragging
   boardNavEl.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     const tab = e.target.closest(".nav-tab[data-sortable='true']");
@@ -1017,7 +1134,6 @@ async function handleToggleTranslation(article) {
     window.addEventListener("pointercancel", onEnd);
   });
 
-  // 2) Modal chips 2D pointer dragging
   activeChipsEl.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || e.target.closest("button")) return;
     const chip = e.target.closest(".active-chip[data-chip-id]");
@@ -1157,10 +1273,13 @@ btnRefresh.addEventListener("click", () => {
 newsListEl.addEventListener("click", (e) => {
   const item = e.target.closest("[data-id]");
   if (!item) return;
-  state.selectedId = item.dataset.id;
-  state.readIds.add(state.selectedId);
+  const nextId = item.dataset.id;
+  state.selectedId = nextId;
+  state.readIds.add(nextId);
   scheduleSavePrefs();
   render();
+  const cur = findArticleById(nextId);
+  if (cur) void triggerLiveDetailFetch(cur, { force: true, debounceMs: 0 });
 });
 
 detailPaneEl.addEventListener("click", (e) => {
@@ -1176,16 +1295,14 @@ detailPaneEl.addEventListener("click", (e) => {
   if (!cur) return;
 
   const act = actEl.dataset.act;
-  if (act === "trans") {
+  if (act === "retry-detail") {
+    void triggerLiveDetailFetch(cur, { force: true, debounceMs: 0 });
+  } else if (act === "trans") {
     void handleToggleTranslation(cur);
   } else if (act === "save") {
     toggleSaveCurrent(cur);
   } else if (act === "copy") {
-    const showZh = cur.isEn && state.translatedOpenIds.has(cur.id) && cur.titleZh;
-    const title = showZh ? cur.titleZh : cur.title;
-    const paras = showZh && cur.bodyZh?.length ? cur.bodyZh : cur.body || [];
-    const summary = [...(cur.points || []), ...paras].join("\n");
-    void copyText(`${title}\n${summary}\n${cur.url || ""}`.trim(), "已复制快讯摘要");
+    void copyText(buildCopyPayload(cur), "已复制新闻内容");
   } else if (act === "open" && cur.url) {
     void openExternalUrl(cur.url);
   }
@@ -1253,7 +1370,6 @@ boardModalEl.addEventListener("click", (e) => {
     if (!state.pinnedIds.length) state.pinnedIds = ["china"];
     if (state.activeBoard === cid) state.activeBoard = "ALL";
     scheduleSavePrefs();
-    scheduleSaveCache();
     renderPicker();
     render();
     return;
@@ -1358,13 +1474,28 @@ window.addEventListener("keydown", (e) => {
     const curIdx = Math.max(0, list.findIndex((a) => a.id === state.selectedId));
     const step = e.key === "ArrowDown" || e.key === "j" ? 1 : -1;
     const next = list[Math.min(list.length - 1, Math.max(0, curIdx + step))];
+    if (next.id === state.selectedId) return;
+
     state.selectedId = next.id;
     state.readIds.add(next.id);
     scheduleSavePrefs();
+
+    // Update highlight & header at 0ms, debounce live network detail fetch by 130ms
+    state.liveDetail = {
+      articleId: next.id,
+      loading: true,
+      error: "",
+      data: null,
+      translating: false,
+      showZh: false,
+      titleZh: "",
+      blocksZh: null,
+    };
     render();
     newsListEl
       .querySelector(`.news-item[data-id="${CSS.escape(next.id)}"]`)
       ?.scrollIntoView({ block: "nearest" });
+    void triggerLiveDetailFetch(next, { force: true, debounceMs: 130 });
     return;
   }
 
@@ -1387,12 +1518,7 @@ window.addEventListener("keydown", (e) => {
     if (!sel && state.selectedId) {
       e.preventDefault();
       const cur = findArticleById(state.selectedId);
-      if (cur) {
-        const showZh = cur.isEn && state.translatedOpenIds.has(cur.id) && cur.titleZh;
-        const title = showZh ? cur.titleZh : cur.title;
-        const paras = showZh && cur.bodyZh?.length ? cur.bodyZh : cur.body || [];
-        void copyText(`${title}\n${paras.join("\n")}\n${cur.url || ""}`.trim(), "已复制快讯摘要");
-      }
+      if (cur) void copyText(buildCopyPayload(cur), "已复制新闻内容");
     }
     return;
   }
@@ -1405,15 +1531,14 @@ window.addEventListener("keydown", (e) => {
 });
 
 /* =========================================================================
- * 7. Bootstrap (0ms Local Hydration -> Tao Host Ready -> Background SWR)
+ * 7. Bootstrap (Preferences Only -> Live Network Sync)
  * ========================================================================= */
+purgeLegacyLocalArticleCache();
 try {
   const localPrefs = localStorage.getItem(LOCAL_PREFIX + PREFS_KEY);
   if (localPrefs) hydratePrefs(JSON.parse(localPrefs));
   const localSaved = localStorage.getItem(LOCAL_PREFIX + SAVED_KEY);
   if (localSaved) hydrateSaved(JSON.parse(localSaved));
-  const localCache = localStorage.getItem(LOCAL_PREFIX + CACHE_KEY);
-  if (localCache) hydrateCache(JSON.parse(localCache));
 } catch {}
 
 render();
@@ -1425,7 +1550,6 @@ setInterval(() => {
 }, AUTO_POLL_MS);
 
 void (async () => {
-  // Race tao.ready() with 350ms fallback so standalone browser preview starts fetching immediately too
   const ctx = await Promise.race([
     tao.ready().then((c) => ({ connected: true, ctx: c })),
     new Promise((resolve) => setTimeout(() => resolve({ connected: false, ctx: null }), 350)),
@@ -1434,30 +1558,29 @@ void (async () => {
   if (ctx.connected) {
     isHostConnected = true;
   } else {
-    // Still attach listener if host handshake arrives slightly later
     void tao.ready().then(async (lateCtx) => {
       isHostConnected = true;
-      await restoreFromTaoStorage(lateCtx);
+      await initWithHost(lateCtx);
     });
   }
 
   if (isHostConnected) {
-    await restoreFromTaoStorage(ctx.ctx);
+    await initWithHost(ctx.ctx);
   } else {
     void refreshActiveScope(false);
   }
 })();
 
-async function restoreFromTaoStorage(ctx) {
+async function initWithHost(ctx) {
+  purgeLegacyLocalArticleCache();
   try {
-    const [prefs, savedList, cache] = await Promise.all([
+    const [prefs, legacyPrefs, savedList] = await Promise.all([
       tao.storage.getJSON(PREFS_KEY),
+      tao.storage.getJSON("news_prefs_v1"),
       tao.storage.getJSON(SAVED_KEY),
-      tao.storage.getJSON(CACHE_KEY),
     ]);
-    if (prefs) hydratePrefs(prefs);
+    if (prefs || legacyPrefs) hydratePrefs(prefs || legacyPrefs);
     if (savedList) hydrateSaved(savedList);
-    if (cache) hydrateCache(cache);
   } catch {}
 
   if (ctx?.initialQuery?.trim()) {

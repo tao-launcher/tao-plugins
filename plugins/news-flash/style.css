@@ -566,45 +566,106 @@ mark {
   text-underline-offset: 3px;
 }
 
-.detail-cover {
-  width: 100%;
-  max-height: 185px;
-  object-fit: cover;
+.detail-subtitle {
+  margin-top: -6px;
+  font-size: 12px;
+  color: var(--tao-text-muted);
+}
+
+.detail-loading-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.detail-loading-hint {
+  font-size: 11.5px;
+  color: var(--tao-text-muted);
+}
+
+.detail-sk-line {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--tao-btn-bg);
+  animation: shimmer 1.25s ease-in-out infinite;
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  font-size: 13.5px;
+  line-height: 1.76;
+  color: var(--tao-text-primary);
+  word-break: break-word;
+}
+
+.detail-p {
+  margin: 0;
+  color: var(--tao-text-secondary);
+}
+
+.detail-h3 {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  font-weight: 620;
+  line-height: 1.45;
+  color: var(--tao-text-primary);
+}
+
+.detail-quote {
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 8px;
+  border-left: 2.5px solid var(--tao-focus-ring);
+  background: var(--tao-surface);
+  font-size: 13px;
+  line-height: 1.64;
+  color: var(--tao-text-primary);
+}
+
+.detail-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--tao-text-secondary);
+}
+
+.detail-code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8.5px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--tao-surface);
+  color: var(--tao-text-primary);
+  font-family: var(--tao-font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.detail-img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  width: auto;
+  height: auto;
+  margin: 2px auto;
+  object-fit: contain;
   border-radius: 9px;
   border: 0.5px solid var(--tao-border);
   background: var(--tao-surface);
 }
 
 .detail-card {
-  padding: 11px 13px;
+  padding: 10px 13px;
   border-radius: 10px;
   border: 0.5px solid var(--tao-border);
   background: var(--nf-card-bg);
-}
-
-.summary-points {
-  margin: 0;
-  padding-left: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--tao-text-primary);
-}
-
-.detail-paragraphs {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 13.5px;
-  line-height: 1.72;
-  color: var(--tao-text-secondary);
-  word-break: break-word;
-}
-
-.detail-paragraphs p {
-  margin: 0;
 }
 
 .repo-bar {
@@ -617,32 +678,49 @@ mark {
   font-size: 12px;
 }
 
-.quote-strip {
+.comments-section {
   display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--tao-divider);
 }
 
-.quote-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 6.5px;
-  border: 0.5px solid var(--tao-border);
-  background: var(--tao-surface);
-  font-family: var(--tao-font-mono);
+.comments-heading {
   font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tao-text-muted);
 }
 
-.hot-comment {
-  padding: 10px 13px;
-  border-radius: 8px;
-  border-left: 2px solid var(--tao-focus-ring);
+.comment-item {
+  padding: 9px 12px;
+  border-radius: 8.5px;
   background: var(--tao-surface);
+  border: 0.5px solid var(--tao-border);
   font-size: 12.5px;
   line-height: 1.58;
   color: var(--tao-text-secondary);
+}
+
+.comment-author {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tao-text-muted);
+  margin-bottom: 3px;
+}
+
+.detail-error-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 0.5px solid var(--tao-border);
+  background: var(--tao-surface);
+  font-size: 12.5px;
+  color: var(--tao-text-muted);
 }
 
 /* ---------- 3. One-Page Board Picker Modal ---------- */
