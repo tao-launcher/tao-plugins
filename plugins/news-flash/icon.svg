@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#353842" />
+      <stop offset="1" stop-color="#1B1D24" />
+    </linearGradient>
+    <linearGradient id="bolt" x1="36" y1="15" x2="48" y2="35" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF9478" />
+      <stop offset="1" stop-color="#FF5E57" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg)" />
+  <rect x="4.5" y="4.5" width="55" height="55" rx="13.5" stroke="#FFFFFF" stroke-opacity="0.16" />
+  <rect x="14" y="16" width="22" height="4.2" rx="2.1" fill="#FFFFFF" fill-opacity="0.90" />
+  <rect x="14" y="24.5" width="17" height="3.4" rx="1.7" fill="#FFFFFF" fill-opacity="0.45" />
+  <line x1="14" y1="33.5" x2="50" y2="33.5" stroke="#FFFFFF" stroke-opacity="0.13" stroke-width="1.2" stroke-linecap="round" />
+  <rect x="14" y="39" width="36" height="3.4" rx="1.7" fill="#FFFFFF" fill-opacity="0.68" />
+  <rect x="14" y="46.5" width="27" height="3.4" rx="1.7" fill="#FFFFFF" fill-opacity="0.36" />
+  <path
+    d="M44.2 14.5L37.5 23.8H43.1L41.4 30.5L49.2 20.8H43.4L44.2 14.5Z"
+    fill="url(#bolt)"
+  />
+</svg>

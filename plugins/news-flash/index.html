@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>实时速看</title>
+    <link rel="stylesheet" href="./theme.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="workspace">
+      <!-- 1. 单层极简顶栏：左侧可拖拽关注板块 + 固定 [+ 板块]，右侧搜索 + 收藏 + 刷新 -->
+      <header class="topbar">
+        <div class="board-nav-area">
+          <nav class="board-nav" id="board-nav" aria-label="关注板块"></nav>
+          <button
+            id="btn-open-picker"
+            class="add-board-btn"
+            type="button"
+            title="增删、排序或自定义关注板块 (⌘B)"
+          >
+            + 板块
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <div class="search-box" id="search-box">
+            <svg
+              class="icon-search"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <line x1="20" y1="20" x2="16.2" y2="16.2" />
+            </svg>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="搜索快讯 (/)"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="搜索快讯"
+            />
+            <button
+              id="search-clear"
+              class="search-clear"
+              type="button"
+              aria-label="清空搜索"
+              hidden
+            >
+              ×
+            </button>
+          </div>
+
+          <button
+            id="btn-saved"
+            class="icon-btn"
+            type="button"
+            title="只看收藏 (S 键收藏当前快讯)"
+            aria-label="查看收藏"
+          >
+            ★
+          </button>
+
+          <button
+            id="btn-refresh"
+            class="icon-btn"
+            type="button"
+            title="刷新当前板块最新快讯 (⌘R)"
+            aria-label="刷新最新快讯"
+          >
+            <svg
+              id="refresh-svg"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 2. 左列表 + 右速看双栏主体 -->
+      <section class="main-split">
+        <div class="list-pane">
+          <div id="filter-notice" class="filter-notice" hidden></div>
+          <div id="news-list" class="news-list" role="listbox" aria-label="实时新闻列表"></div>
+        </div>
+        <aside id="detail-pane" class="detail-pane" aria-label="新闻速看详情"></aside>
+      </section>
+
+      <!-- 3. 一页式「定制关注板块」面板 -->
+      <div id="board-modal" class="modal-mask" hidden>
+        <div class="picker-sheet" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+          <header class="picker-head">
+            <h3 id="picker-title">定制关注的板块</h3>
+            <button id="btn-close-modal" class="sm-btn" type="button">完成</button>
+          </header>
+
+          <div class="picker-body">
+            <div>
+              <div class="sec-label">
+                <span>顶栏显示顺序（支持按住拖拽或点 ‹ › 调整，点 × 移除）</span>
+              </div>
+              <div id="active-chips" class="active-chips"></div>
+            </div>
+
+            <div>
+              <div class="sec-label">
+                <span>点击选择关注的主题板块</span>
+              </div>
+              <div id="topics-grid" class="topics-grid"></div>
+            </div>
+
+            <div>
+              <div class="sec-label">
+                <span id="custom-form-label">添加自定义板块（输入关注话题关键词，或粘贴任意 RSS/Atom 链接）</span>
+                <button id="btn-cancel-edit" class="text-link-btn" type="button" hidden>取消修改</button>
+              </div>
+              <div class="custom-add-bar">
+                <input
+                  id="custom-name"
+                  class="clean-input custom-name-input"
+                  type="text"
+                  placeholder="名称，如：芯片"
+                />
+                <input
+                  id="custom-rule"
+                  class="clean-input custom-rule-input"
+                  type="text"
+                  placeholder="关键词（如 华为, 芯片, DeepSeek）或 https://...rss"
+                />
+                <button id="btn-add-custom" class="sm-btn is-on custom-submit-btn" type="button">
+                  + 添加
+                </button>
+              </div>
+              <div class="custom-presets">
+                <span>快捷试填：</span>
+                <button class="preset-chip" data-sample-name="国产AI" data-sample-rule="DeepSeek, 千问, Qwen, 大模型, 算力" type="button">
+                  国产AI关键词
+                </button>
+                <button class="preset-chip" data-sample-name="阮一峰博客" data-sample-rule="https://www.ruanyifeng.com/blog/atom.xml" type="button">
+                  阮一峰 RSS
+                </button>
+                <button class="preset-chip" data-sample-name="Solidot" data-sample-rule="https://www.solidot.org/index.rss" type="button">
+                  Solidot RSS
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 极简底栏 -->
+      <footer class="bottom-bar">
+        <div class="key-hints">
+          <span><kbd class="kbd">/</kbd>搜索</span>
+          <span><kbd class="kbd">↑↓</kbd>浏览</span>
+          <span><kbd class="kbd">⇥</kbd>切板块</span>
+          <span><kbd class="kbd">拖拽标签</kbd>调位置</span>
+          <span><kbd class="kbd">S</kbd>收藏</span>
+          <span><kbd class="kbd">↵</kbd>原文</span>
+        </div>
+        <div class="live-indicator">
+          <span id="live-dot" class="live-dot"></span>
+          <span id="sync-status">准备就绪</span>
+        </div>
+      </footer>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
