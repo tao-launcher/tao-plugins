@@ -414,7 +414,24 @@ async function refreshSingleBoard(board, force = false) {
   }
 }
 
-async function refreshActiveScope(manual = false) {
+async function runWithConcurrency(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const runners = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async () => {
+      while (cursor < items.length) {
+        const idx = cursor++;
+        results[idx] = await worker(items[idx]);
+      }
+    },
+  );
+  await Promise.all(runners);
+  return results;
+}
+
+async function refreshActiveScope(manual = false, forceOverride = false) {
+  const force = manual || forceOverride;
   if (manual) {
     refreshSvg.classList.add("is-spinning");
     setTimeout(() => refreshSvg.classList.remove("is-spinning"), 580);
@@ -440,15 +457,17 @@ async function refreshActiveScope(manual = false) {
   }
 
   if (targets.length > 0) {
-    const results = await Promise.all(targets.map((b) => refreshSingleBoard(b, manual)));
+    const results = await runWithConcurrency(targets, 3, (b) =>
+      refreshSingleBoard(b, force),
+    );
     if (manual) {
       const anyOk = results.some(Boolean);
       showToast(anyOk ? "已实时刷新最新列表与正文" : "网络请求受限，请稍后重试");
     }
   }
 
-  // On manual refresh, also re-pull the currently selected article's detail live
-  if (manual && state.selectedId) {
+  // On manual or host-reconnect refresh, also re-pull the currently selected article's detail live
+  if (force && state.selectedId) {
     const cur = findArticleById(state.selectedId);
     if (cur) void triggerLiveDetailFetch(cur, { force: true });
   }
@@ -1550,28 +1569,30 @@ setInterval(() => {
 }, AUTO_POLL_MS);
 
 void (async () => {
+  // Wait up to 1200ms for Tao Host MessageChannel handshake so cold WebView startup
+  // never prematurely falls back to browser CORS fetch().
   const ctx = await Promise.race([
     tao.ready().then((c) => ({ connected: true, ctx: c })),
-    new Promise((resolve) => setTimeout(() => resolve({ connected: false, ctx: null }), 350)),
+    new Promise((resolve) => setTimeout(() => resolve({ connected: false, ctx: null }), 1200)),
   ]);
 
   if (ctx.connected) {
     isHostConnected = true;
-  } else {
-    void tao.ready().then(async (lateCtx) => {
-      isHostConnected = true;
-      await initWithHost(lateCtx);
-    });
-  }
-
-  if (isHostConnected) {
     await initWithHost(ctx.ctx);
   } else {
+    // Standalone browser preview mode; if Tao host connects later, clear stale state and re-sync via host bridge.
+    void tao.ready().then(async (lateCtx) => {
+      isHostConnected = true;
+      state.boardMeta.clear();
+      state.syncingCount = 0;
+      state.liveDetail.articleId = "";
+      await initWithHost(lateCtx, true);
+    });
     void refreshActiveScope(false);
   }
 })();
 
-async function initWithHost(ctx) {
+async function initWithHost(ctx, forceResync = false) {
   purgeLegacyLocalArticleCache();
   try {
     const [prefs, legacyPrefs, savedList] = await Promise.all([
@@ -1599,5 +1620,5 @@ async function initWithHost(ctx) {
   }
 
   render();
-  void refreshActiveScope(false);
+  void refreshActiveScope(false, forceResync);
 }

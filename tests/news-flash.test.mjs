@@ -11,8 +11,10 @@ import {
   fetchBoardArticles,
   fetchCustomRssBoard,
   htmlToParagraphs,
+  parseArxivAtomFeed,
   parseBaiduHotBoard,
   parseBaiduNewsSearchHtml,
+  parseBilibiliPopular,
   parseBlockBeatsArticles,
   parseEastmoneyFastNews,
   parseGitHubSearchRepos,
@@ -22,7 +24,10 @@ import {
   parseInitialNewsQuery,
   parseJuejinRank,
   parseMarkdownToBlocks,
+  parseRubyChinaTopics,
   parseSinaRollNews,
+  parseSspaiArticles,
+  parseToutiaoHotBoard,
   parseV2exHotTopics,
   parseWallstreetcnArticles,
   parseWeiboHotSearch,
@@ -369,4 +374,131 @@ test("实时速看：其余板块解析、自定义 RSS 降级与唤醒词路由
   });
   assert.equal(boardItems.length, 1);
   assert.equal(dedupeAndSortArticles([{ title: "重复标题！", time: 1 }, { title: "重复标题", time: 2 }]).length, 1);
+});
+
+test("实时速看：新增直连源（少数派 JSON、头条热榜、B站热门、RubyChina、ArXiv API）列表与实时详情", async () => {
+  // 1) SSPai list + detail
+  const sspaiList = parseSspaiArticles(
+    {
+      data: [
+        {
+          id: 121563,
+          title: "桌面端高效率键盘流设计实践",
+          released_time: 1766700000,
+          like_count: 88,
+          author: { nickname: "设计师阿林" },
+        },
+      ],
+    },
+    "tech",
+    "少数派",
+  );
+  assert.equal(sspaiList.length, 1);
+  assert.equal(sspaiList[0].detailMeta.kind, "sspai-article");
+
+  const sspaiDet = await fetchArticleDetail(sspaiList[0], async (url) => {
+    assert.match(url, /sspai\.com\/api\/v1\/article\/info\/get\?id=121563/);
+    return JSON.stringify({
+      data: {
+        author: { nickname: "设计师阿林" },
+        promote_image: "https://cdnfile.sspai.com/cover.png",
+        body: "<p>第一段：优秀的工具应当减少视觉噪音。</p><p>第二段：所有操作皆可通过单手快捷键触达。</p>",
+      },
+    });
+  });
+  assert.equal(sspaiDet.subtitle, "作者：设计师阿林");
+  assert.equal(sspaiDet.blocks[0].type, "img");
+  assert.equal(sspaiDet.blocks.length, 3);
+
+  // 2) Toutiao hot board
+  const ttItems = parseToutiaoHotBoard({
+    data: [{ ClusterIdStr: "772342", Title: "国产超算最新突破", HotValue: "8330000", Label: "沸" }],
+  });
+  assert.equal(ttItems.length, 1);
+  assert.equal(ttItems[0].signal.text, "833万热");
+  assert.equal(ttItems[0].url, "https://www.toutiao.com/trending/772342/");
+
+  // 3) Bilibili popular list + live view detail
+  const biliItems = parseBilibiliPopular({
+    data: {
+      list: [
+        {
+          bvid: "BV1xx411c7mD",
+          title: "硬核拆解新一代开源芯片架构",
+          pubdate: 1766700000,
+          owner: { name: "硬件极客" },
+          stat: { view: 365000 },
+          rcmd_reason: { content: "百万点赞技术科普" },
+        },
+      ],
+    },
+  });
+  assert.equal(biliItems.length, 1);
+  assert.equal(biliItems[0].signal.text, "▶ 36.5万");
+
+  const biliDet = await fetchArticleDetail(biliItems[0], async (url) => {
+    assert.match(url, /api\.bilibili\.com\/x\/web-interface\/view\?bvid=BV1xx411c7mD/);
+    return JSON.stringify({
+      data: {
+        pic: "http://i0.hdslb.com/bfs/archive/chip.jpg",
+        title: "硬核拆解新一代开源芯片架构",
+        desc: "本期视频深入讲解指令集流水线优化。\n附开源仓库与测试基准数据。",
+        owner: { name: "硬件极客" },
+        stat: { view: 365000, danmaku: 2100, like: 42000 },
+        pages: [{ part: "指令集概览" }, { part: "实测跑分对比" }],
+      },
+    });
+  });
+  assert.match(biliDet.subtitle, /硬件极客/);
+  assert.equal(biliDet.blocks[0].src, "https://i0.hdslb.com/bfs/archive/chip.jpg");
+  assert.ok(biliDet.blocks.some((b) => b.type === "li" && b.items.length === 2));
+
+  // 4) RubyChina list + detail + replies
+  const rcItems = parseRubyChinaTopics({
+    topics: [{ id: 44005, title: "聊聊代码的复杂性治理", node_name: "架构", replies_count: 18 }],
+  });
+  assert.equal(rcItems.length, 1);
+  const rcDet = await fetchArticleDetail(rcItems[0], async (url) => {
+    if (url.endsWith("/44005.json")) {
+      return JSON.stringify({
+        topic: {
+          node_name: "架构",
+          user: { login: "arch_chen" },
+          body: "## 核心原则\n\n保持模块边界清晰，避免过度抽象带来的认知负担。",
+        },
+      });
+    }
+    return JSON.stringify({
+      replies: [{ user: { login: "coder_wang" }, body_html: "<p>深有同感，简单直接的代码最易维护。</p>" }],
+    });
+  });
+  assert.equal(rcDet.subtitle, "作者：@arch_chen · 架构");
+  assert.equal(rcDet.comments[0].author, "@coder_wang");
+
+  // 5) ArXiv Atom HTTPS upgrade + id_list live abstract fetch
+  const arxivXml = `<feed>
+    <entry>
+      <id>http://arxiv.org/abs/2612.41455v1</id>
+      <published>2026-12-26T18:00:00Z</published>
+      <title>Efficient Speculative Decoding\n  for Long-Context Reasoning</title>
+      <arxiv:primary_category term="cs.CL" />
+    </entry>
+  </feed>`;
+  const axItems = parseArxivAtomFeed(arxivXml);
+  assert.equal(axItems.length, 1);
+  assert.equal(axItems[0].url, "https://arxiv.org/abs/2612.41455v1");
+  assert.equal(axItems[0].title, "Efficient Speculative Decoding for Long-Context Reasoning");
+
+  const axDet = await fetchArticleDetail(axItems[0], async (url) => {
+    assert.match(url, /export\.arxiv\.org\/api\/query\?id_list=2612\.41455v1/);
+    return `<feed><entry>
+      <author><name>Alice Zhang</name></author>
+      <author><name>Bob Li</name></author>
+      <arxiv:comment>Accepted at ICLR 2027</arxiv:comment>
+      <summary>We propose a memory-aware draft verification tree achieving 3.4x wall-clock speedup.</summary>
+    </entry></feed>`;
+  });
+  assert.equal(axDet.subtitle, "Authors: Alice Zhang, Bob Li");
+  assert.equal(axDet.blocks[0].type, "quote");
+  assert.match(axDet.blocks[2].text, /3\.4x wall-clock speedup/);
 });

@@ -10,44 +10,44 @@ export const TOPICS = [
   {
     id: "china",
     name: "国内",
-    desc: "新浪国内要闻 · 中新网即时要闻",
+    desc: "新浪即时要闻 · 中新网国内要闻",
     aliases: ["china", "cn", "国内", "要闻", "时事"],
   },
   {
     id: "finance",
     name: "财经",
-    desc: "华尔街见闻深度资讯 · 新浪财经 · 东方财富",
+    desc: "华尔街见闻深度资讯 · 新浪财经滚动",
     aliases: ["finance", "cj", "财经", "电报", "股票", "a股"],
   },
   {
     id: "tech",
     name: "科技",
-    desc: "IT之家 · 少数派 · 36氪 · Solidot",
+    desc: "IT之家 · 少数派 · 新浪科技 · Solidot",
     aliases: ["tech", "科技", "数码", "it之家"],
   },
   {
     id: "ai",
     name: "AI",
-    desc: "量子位 · 机器之心 · OpenAI · AI 前沿",
+    desc: "量子位 · 少数派 AI · 全球 AI 前沿",
     aliases: ["ai", "llm", "大模型", "人工智能"],
   },
   {
     id: "github",
     name: "GitHub",
-    desc: "GitHub Trending 飙升榜（实时拉取 README）",
+    desc: "GitHub 热门飙升项目（实时拉取 README）",
     aliases: ["github", "gh", "trending", "开源"],
   },
   {
     id: "hot",
     name: "热榜",
-    desc: "知乎热榜 · 百度热搜 · 微博热点",
-    aliases: ["hot", "热榜", "热搜", "知乎", "微博"],
+    desc: "百度热搜 · 今日头条热榜 · B站全站热门",
+    aliases: ["hot", "热榜", "热搜", "头条", "b站"],
   },
   {
     id: "dev",
     name: "开发者",
-    desc: "稀土掘金 · V2EX · 开源中国",
-    aliases: ["dev", "v2ex", "juejin", "掘金", "开发者", "程序员"],
+    desc: "V2EX 热议 · Ruby China 精华 · 开发者专栏",
+    aliases: ["dev", "v2ex", "开发者", "程序员", "技术"],
   },
   {
     id: "hn",
@@ -58,7 +58,7 @@ export const TOPICS = [
   {
     id: "crypto",
     name: "加密",
-    desc: "BlockBeats 律动 · CoinTelegraph",
+    desc: "PANews 中文深度 · CoinTelegraph",
     aliases: ["crypto", "btc", "web3", "加密", "区块链"],
   },
   {
@@ -152,7 +152,9 @@ export function resolveHttpsImageUrl(rawSrc, baseUrl = "") {
   let src = decodeHtmlEntities(String(rawSrc).trim());
   if (!src || src.startsWith("data:")) return undefined;
   if (src.startsWith("//")) src = `https:${src}`;
-  else if (!/^https?:\/\//i.test(src) && baseUrl) {
+  else if (/^http:\/\/(?:[^/]*\.)?(?:hdslb\.com|sinaimg\.cn|chinanews\.com(?:\.cn)?|ithome\.com|sspai\.com|qbitai\.com|panewslab\.com)\//i.test(src)) {
+    src = src.replace(/^http:/i, "https:");
+  } else if (!/^https?:\/\//i.test(src) && baseUrl) {
     try {
       src = new URL(src, baseUrl).href;
     } catch {
@@ -665,7 +667,7 @@ export function parseXmlFeed(
       .trim();
     if (!title) return;
 
-    const url = readXmlLink(block, isAtom);
+    const url = readXmlLink(block, isAtom).replace(/^http:\/\/(www\.chinanews\.com\.cn|arxiv\.org|export\.arxiv\.org)\//i, "https://$1/");
     const dateRaw = readXmlTag(block, ["pubDate", "published", "updated", "dc:date"]);
     const time = parseTimestamp(dateRaw, Date.now() - idx * 60_000);
 
@@ -678,7 +680,15 @@ export function parseXmlFeed(
       isEn: detectIsEnglish(title),
       title,
       url,
-      detailMeta: feedUrl ? { kind: "rss-item", feedUrl } : undefined,
+      detailMeta: feedUrl
+        ? {
+            kind: "rss-item",
+            feedUrl,
+            preferFeedContent: Boolean(
+              /panewslab\.com|cointelegraph\.com|solidot\.org/i.test(feedUrl),
+            ),
+          }
+        : undefined,
     });
   });
 
@@ -763,13 +773,17 @@ export function parseEastmoneyFastNews(json) {
 export function parseSinaRollNews(json, boardId = "china") {
   const list = json?.result?.data;
   if (!Array.isArray(list)) return [];
+  const fallbackName =
+    boardId === "finance" ? "新浪财经" : boardId === "tech" ? "新浪科技" : "国内要闻";
   return list
     .map((item) => {
       const title = decodeHtmlEntities(item.title || "").trim();
       if (!title) return null;
-      const media =
-        decodeHtmlEntities(item.media_name || "").trim() ||
-        (boardId === "finance" ? "新浪财经" : "国内要闻");
+      const media = decodeHtmlEntities(item.media_name || "").trim() || fallbackName;
+      const rawUrl = (item.url || item.wapurl || "https://news.sina.com.cn/china/").replace(
+        /^http:\/\/([a-z0-9.-]+\.sina\.com\.cn)\//i,
+        "https://$1/",
+      );
       return {
         id: `sina-${item.docid || item.oid || stableHashId("sina", title)}`,
         boardId,
@@ -778,7 +792,156 @@ export function parseSinaRollNews(json, boardId = "china") {
         hot: /国务院|央行|发改委|工信部|新华社|重大|突发/.test(`${media} ${title}`),
         isEn: false,
         title,
-        url: item.url || item.wapurl || "https://news.sina.com.cn/china/",
+        url: rawUrl,
+      };
+    })
+    .filter(Boolean);
+}
+
+export function parseSspaiArticles(json, boardId = "tech", prefix = "少数派") {
+  const list = json?.data;
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 18)
+    .map((item, idx) => {
+      const id = item?.id;
+      const title = decodeHtmlEntities(item?.title || "").replace(/\s+/g, " ").trim();
+      if (!id || !title) return null;
+      const author = item.author?.nickname ? `${prefix} · ${item.author.nickname}` : prefix;
+      const likes = Number(item.like_count || 0);
+      return {
+        id: `sspai-${boardId}-${id}`,
+        boardId,
+        source: author,
+        time: parseTimestamp(item.released_time || item.created_time, Date.now() - idx * 60_000),
+        hot: likes >= 60 || Boolean(item.is_hot),
+        isEn: detectIsEnglish(title),
+        title,
+        signal: likes >= 20 ? { text: `♥ ${likes}`, type: "neutral" } : undefined,
+        url: `https://sspai.com/post/${id}`,
+        detailMeta: { kind: "sspai-article", articleId: String(id) },
+      };
+    })
+    .filter(Boolean);
+}
+
+export function parseToutiaoHotBoard(json) {
+  const list = json?.data;
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 14)
+    .map((item, idx) => {
+      const title = decodeHtmlEntities(item.Title || item.QueryWord || "").trim();
+      if (!title) return null;
+      const clusterId = String(item.ClusterIdStr || item.ClusterId || "");
+      const hotNum = Number(item.HotValue || 0);
+      const hotLabel = hotNum >= 10_000 ? `${Math.round(hotNum / 10_000)}万热` : "";
+      const canonicalUrl = clusterId
+        ? `https://www.toutiao.com/trending/${clusterId}/`
+        : item.Url || `https://www.baidu.com/s?wd=${encodeURIComponent(title)}`;
+      return {
+        id: `tt-${clusterId || stableHashId("tt", title)}`,
+        boardId: "hot",
+        source: `头条热榜 #${idx + 1}`,
+        time: Date.now() - idx * 48_000,
+        hot: idx < 3 || item.Label === "沸" || item.Label === "爆",
+        isEn: false,
+        title,
+        signal: hotLabel ? { text: hotLabel, type: "neutral" } : undefined,
+        url: canonicalUrl,
+        detailMeta: { kind: "hot-topic", topic: title },
+      };
+    })
+    .filter(Boolean);
+}
+
+export function parseBilibiliPopular(json) {
+  const list = json?.data?.list;
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 12)
+    .map((item, idx) => {
+      const bvid = item?.bvid;
+      const title = decodeHtmlEntities(item?.title || "").trim();
+      if (!bvid || !title) return null;
+      const upName = item.owner?.name ? `B站热门 · ${item.owner.name}` : "B站热门";
+      const views = Number(item.stat?.view || 0);
+      const viewText =
+        views >= 10_000 ? `▶ ${(views / 10_000).toFixed(1).replace(/\.0$/, "")}万` : views > 0 ? `▶ ${views}` : "";
+      const reason = decodeHtmlEntities(item.rcmd_reason?.content || "").trim();
+      return {
+        id: `bili-${bvid}`,
+        boardId: "hot",
+        source: upName,
+        time: Date.now() - idx * 55_000 - 20_000,
+        hot: views >= 1_000_000 || idx < 2,
+        isEn: false,
+        title,
+        signal: viewText ? { text: viewText, type: "neutral" } : undefined,
+        url: `https://www.bilibili.com/video/${bvid}`,
+        detailMeta: { kind: "bilibili-video", bvid: String(bvid), reason },
+      };
+    })
+    .filter(Boolean);
+}
+
+export function parseRubyChinaTopics(json) {
+  const list = json?.topics;
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 20)
+    .map((t, idx) => {
+      const id = t?.id;
+      const title = decodeHtmlEntities(t?.title || "").trim();
+      if (!id || !title) return null;
+      const node = t.node_name ? `RubyChina · ${t.node_name}` : "RubyChina 精华";
+      const replies = Number(t.replies_count || 0);
+      return {
+        id: `rc-${id}`,
+        boardId: "dev",
+        source: node,
+        time: parseTimestamp(t.updated_at || t.created_at, Date.now() - idx * 60_000),
+        hot: replies >= 25 || Number(t.likes_count || 0) >= 15,
+        isEn: detectIsEnglish(title),
+        title,
+        signal: replies > 0 ? { text: `💬 ${replies}`, type: "neutral" } : undefined,
+        url: `https://ruby-china.org/topics/${id}`,
+        detailMeta: { kind: "rubychina-topic", topicId: String(id) },
+      };
+    })
+    .filter(Boolean);
+}
+
+export function parseArxivAtomFeed(xml, boardId = "papers") {
+  const text = String(xml || "");
+  if (!text.includes("<entry")) return [];
+  const entries = [...text.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)].slice(0, 20);
+  return entries
+    .map((m, idx) => {
+      const block = m[1];
+      const title = decodeHtmlEntities(readXmlTag(block, ["title"]).replace(/<[^>]+>/g, ""))
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!title) return null;
+      const rawId = readXmlTag(block, ["id"]).trim();
+      const idMatch = rawId.match(/arxiv\.org\/abs\/([^\s?#<]+)/i);
+      const arxivId = idMatch?.[1] || "";
+      const httpsUrl = arxivId
+        ? `https://arxiv.org/abs/${arxivId}`
+        : rawId.replace(/^http:\/\//i, "https://");
+      const dateRaw = readXmlTag(block, ["published", "updated"]);
+      const catMatch = block.match(/<arxiv:primary_category\b[^>]*?\bterm=["']([^"']+)["']/i);
+      const cat = catMatch?.[1] ? `ArXiv · ${catMatch[1]}` : "ArXiv CS.AI";
+      return {
+        id: `arxiv-${arxivId || stableHashId("arxiv", title)}`,
+        boardId,
+        source: cat,
+        time: parseTimestamp(dateRaw, Date.now() - idx * 60_000),
+        hot: false,
+        isEn: detectIsEnglish(title),
+        title,
+        url: httpsUrl,
+        detailMeta: arxivId ? { kind: "arxiv-paper", arxivId } : undefined,
       };
     })
     .filter(Boolean);
@@ -910,7 +1073,7 @@ export function parseBaiduHotBoard(json) {
 
   return rawItems
     .filter((it) => !it.isTop)
-    .slice(0, 25)
+    .slice(0, 15)
     .map((it, idx) => {
       const title = decodeHtmlEntities(it.word || it.query || "").trim();
       if (!title) return null;
@@ -1139,6 +1302,9 @@ export function createHttpClient(taoInstance, isHostConnectedFn) {
           timeoutPromise,
         ]);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (res.truncated && init.rejectTruncated) {
+          throw new Error("Response truncated by host limit");
+        }
         return res.body;
       } finally {
         clearTimeout(timer);
@@ -1223,14 +1389,19 @@ export async function fetchBoardArticles(board, httpRequest) {
           parseSinaRollNews(
             await fetchJson(
               httpRequest,
-              "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2510&k=&num=25&page=1",
+              "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2509&k=&num=22&page=1",
             ),
             "china",
           ),
         async () =>
           parseXmlFeed(
+            await httpRequest("https://www.chinanews.com.cn/rss/importnews.xml"),
+            { boardId: "china", defaultSource: "中新网要闻", limit: 18 },
+          ),
+        async () =>
+          parseXmlFeed(
             await httpRequest("https://www.chinanews.com.cn/rss/scroll-news.xml"),
-            { boardId: "china", defaultSource: "中新网要闻", limit: 20 },
+            { boardId: "china", defaultSource: "中新网即时", limit: 18 },
           ),
       ]);
       break;
@@ -1242,7 +1413,7 @@ export async function fetchBoardArticles(board, httpRequest) {
           parseWallstreetcnArticles(
             await fetchJson(
               httpRequest,
-              "https://api-one-wscn.awtmt.com/apiv1/content/information-flow?channel=global&accept=article&limit=25",
+              "https://api-one-wscn.awtmt.com/apiv1/content/information-flow?channel=global&accept=article&limit=24",
             ),
           ),
         async () =>
@@ -1252,13 +1423,6 @@ export async function fetchBoardArticles(board, httpRequest) {
               "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&k=&num=22&page=1",
             ),
             "finance",
-          ),
-        async () =>
-          parseEastmoneyFastNews(
-            await fetchJson(
-              httpRequest,
-              "https://np-listapi.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&pageSize=20&pageIndex=1",
-            ),
           ),
       ]);
       break;
@@ -1271,26 +1435,29 @@ export async function fetchBoardArticles(board, httpRequest) {
             boardId: "tech",
             defaultSource: "IT之家",
             feedUrl: "https://www.ithome.com/rss/",
-            limit: 16,
+            limit: 15,
           }),
         async () =>
-          parseXmlFeed(await httpRequest("https://sspai.com/feed"), {
-            boardId: "tech",
-            defaultSource: "少数派",
-            feedUrl: "https://sspai.com/feed",
-            limit: 12,
-          }),
+          parseSspaiArticles(
+            await fetchJson(
+              httpRequest,
+              "https://sspai.com/api/v1/article/index/page/get?limit=14&offset=0&created_at=0",
+            ),
+            "tech",
+            "少数派",
+          ),
         async () =>
-          parseXmlFeed(await httpRequest("https://36kr.com/feed"), {
-            boardId: "tech",
-            defaultSource: "36氪",
-            feedUrl: "https://36kr.com/feed",
-            limit: 14,
-          }),
+          parseSinaRollNews(
+            await fetchJson(
+              httpRequest,
+              "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2515&k=&num=15&page=1",
+            ),
+            "tech",
+          ),
         async () =>
           parseXmlFeed(await httpRequest("https://www.solidot.org/index.rss"), {
             boardId: "tech",
-            defaultSource: "Solidot",
+            defaultSource: "奇客 Solidot",
             feedUrl: "https://www.solidot.org/index.rss",
             limit: 10,
           }),
@@ -1305,27 +1472,22 @@ export async function fetchBoardArticles(board, httpRequest) {
             boardId: "ai",
             defaultSource: "量子位",
             feedUrl: "https://www.qbitai.com/feed",
-            limit: 15,
+            limit: 16,
           }),
         async () =>
-          parseXmlFeed(await httpRequest("https://www.jiqizhixin.com/rss"), {
-            boardId: "ai",
-            defaultSource: "机器之心",
-            feedUrl: "https://www.jiqizhixin.com/rss",
-            limit: 15,
-          }),
-        async () =>
-          parseXmlFeed(await httpRequest("https://openai.com/news/rss.xml"), {
-            boardId: "ai",
-            defaultSource: "OpenAI",
-            feedUrl: "https://openai.com/news/rss.xml",
-            limit: 10,
-          }),
+          parseSspaiArticles(
+            await fetchJson(
+              httpRequest,
+              "https://sspai.com/api/v1/article/tag/page/get?limit=12&offset=0&tag=AI",
+            ),
+            "ai",
+            "少数派 AI",
+          ),
         async () =>
           parseHnAlgolia(
             await fetchJson(
               httpRequest,
-              "https://hn.algolia.com/api/v1/search_by_date?tags=story&query=AI%20OR%20LLM%20OR%20Claude%20OR%20MCP%20OR%20DeepSeek%20OR%20Qwen&numericFilters=points>25&hitsPerPage=14",
+              "https://hn.algolia.com/api/v1/search_by_date?tags=story&query=AI&numericFilters=points%3E30&hitsPerPage=14",
             ),
             "ai",
           ),
@@ -1334,35 +1496,27 @@ export async function fetchBoardArticles(board, httpRequest) {
     }
 
     case "github": {
-      try {
-        const html = await httpRequest("https://github.com/trending?since=daily", {
-          timeoutMs: 7000,
-        });
-        items = parseGitHubTrendingHtml(html);
-      } catch {
-        items = [];
-      }
-      if (!items.length) {
-        const sinceDate = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
-        const json = await fetchJson(
+      const sinceDate = new Date(Date.now() - 10 * 86400_000).toISOString().slice(0, 10);
+      const [trendingRes, apiRes] = await Promise.allSettled([
+        httpRequest("https://github.com/trending?since=daily", {
+          timeoutMs: 5500,
+          rejectTruncated: true,
+        }).then((html) => parseGitHubTrendingHtml(html)),
+        fetchJson(
           httpRequest,
-          `https://api.github.com/search/repositories?q=created:>${sinceDate}&sort=stars&order=desc&per_page=25`,
-          { timeoutMs: 7000 },
-        );
-        items = parseGitHubSearchRepos(json);
-      }
+          `https://api.github.com/search/repositories?q=created:>${sinceDate}&sort=stars&order=desc&per_page=20`,
+          { timeoutMs: 6500 },
+        ).then((json) => parseGitHubSearchRepos(json)),
+      ]);
+      const trendingItems =
+        trendingRes.status === "fulfilled" ? trendingRes.value : [];
+      const apiItems = apiRes.status === "fulfilled" ? apiRes.value : [];
+      items = trendingItems.length >= 5 ? trendingItems : [...trendingItems, ...apiItems];
       break;
     }
 
     case "hot": {
       items = await collectSettled([
-        async () =>
-          parseZhihuHotList(
-            await fetchJson(
-              httpRequest,
-              "https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=22",
-            ),
-          ),
         async () =>
           parseBaiduHotBoard(
             await fetchJson(
@@ -1371,8 +1525,18 @@ export async function fetchBoardArticles(board, httpRequest) {
             ),
           ),
         async () =>
-          parseWeiboHotSearch(
-            await fetchJson(httpRequest, "https://weibo.com/ajax/side/hotSearch"),
+          parseToutiaoHotBoard(
+            await fetchJson(
+              httpRequest,
+              "https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc",
+            ),
+          ),
+        async () =>
+          parseBilibiliPopular(
+            await fetchJson(
+              httpRequest,
+              "https://api.bilibili.com/x/web-interface/popular?ps=16&pn=1",
+            ),
           ),
       ]);
       break;
@@ -1381,23 +1545,25 @@ export async function fetchBoardArticles(board, httpRequest) {
     case "dev": {
       items = await collectSettled([
         async () =>
-          parseJuejinRank(
-            await fetchJson(
-              httpRequest,
-              "https://api.juejin.cn/content_api/v1/content/article_rank?category_id=1&type=hot",
-            ),
-          ),
-        async () =>
           parseV2exHotTopics(
             await fetchJson(httpRequest, "https://www.v2ex.com/api/topics/hot.json"),
           ),
         async () =>
-          parseXmlFeed(await httpRequest("https://www.oschina.net/news/rss"), {
-            boardId: "dev",
-            defaultSource: "开源中国",
-            feedUrl: "https://www.oschina.net/news/rss",
-            limit: 14,
-          }),
+          parseRubyChinaTopics(
+            await fetchJson(
+              httpRequest,
+              "https://ruby-china.org/api/v3/topics.json?type=excellent&limit=18",
+            ),
+          ),
+        async () =>
+          parseSspaiArticles(
+            await fetchJson(
+              httpRequest,
+              "https://sspai.com/api/v1/article/tag/page/get?limit=12&offset=0&tag=%E6%95%88%E7%8E%87",
+            ),
+            "dev",
+            "少数派效率",
+          ),
       ]);
       break;
     }
@@ -1416,19 +1582,12 @@ export async function fetchBoardArticles(board, httpRequest) {
     case "crypto": {
       items = await collectSettled([
         async () =>
-          parseBlockBeatsArticles(
-            await fetchJson(
-              httpRequest,
-              "https://api.theblockbeats.news/v1/open-api/open-information?size=20&page=1",
-            ),
-          ),
-        async () =>
-          parseBlockBeatsArticles(
-            await fetchJson(
-              httpRequest,
-              "https://api.theblockbeats.news/v1/open-api/open-flash?size=20&page=1",
-            ),
-          ),
+          parseXmlFeed(await httpRequest("https://www.panewslab.com/rss.xml"), {
+            boardId: "crypto",
+            defaultSource: "PANews",
+            feedUrl: "https://www.panewslab.com/rss.xml",
+            limit: 18,
+          }),
         async () =>
           parseXmlFeed(await httpRequest("https://cointelegraph.com/rss"), {
             boardId: "crypto",
@@ -1444,20 +1603,14 @@ export async function fetchBoardArticles(board, httpRequest) {
       items = await collectSettled([
         async () =>
           parseHuggingFacePapers(
-            await fetchJson(httpRequest, "https://huggingface.co/api/daily_papers?limit=24"),
+            await fetchJson(httpRequest, "https://huggingface.co/api/daily_papers?limit=22"),
           ),
         async () =>
-          parseXmlFeed(
+          parseArxivAtomFeed(
             await httpRequest(
-              "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.CL&sortBy=submittedDate&sortOrder=descending&max_results=18",
+              "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.CL&sortBy=submittedDate&sortOrder=descending&max_results=16",
             ),
-            {
-              boardId: "papers",
-              defaultSource: "ArXiv CS.AI",
-              feedUrl:
-                "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.CL&sortBy=submittedDate&sortOrder=descending&max_results=18",
-              limit: 18,
-            },
+            "papers",
           ),
       ]);
       break;
@@ -1497,14 +1650,13 @@ function decodeBase64Utf8(b64) {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
-async function fetchViaJinaReader(targetUrl, httpRequest) {
+async function fetchViaJinaReader(targetUrl, httpRequest, timeoutMs = 6500) {
   if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return [];
   const jinaUrl = `https://r.jina.ai/${targetUrl}`;
   const md = await httpRequest(jinaUrl, {
-    timeoutMs: 9000,
+    timeoutMs,
     headers: {
       Accept: "text/plain",
-      "X-No-Cache": "true",
     },
   });
   return parseMarkdownToBlocks(md, { rawBaseUrl: targetUrl });
@@ -1549,11 +1701,26 @@ async function fetchSingleFeedEntryBlocks(feedUrl, targetUrl, targetTitle, httpR
   return [];
 }
 
-export async function extractWebPageDetail(url, httpRequest, fallbackFeedUrl = "", title = "") {
-  // 1) Try direct SSR HTML extraction first (ultra-fast for whitelisted domestic & tech media)
+export async function extractWebPageDetail(
+  url,
+  httpRequest,
+  fallbackFeedUrl = "",
+  title = "",
+  options = {},
+) {
+  const { preferFeedContent = false, timeoutMs = 6500 } = options;
+
+  // 0) For feeds that already carry full rich HTML (e.g. PANews / CoinTelegraph / Solidot),
+  //    pull live from the RSS/Atom stream first to bypass Cloudflare/SPA anti-bot HTML shells.
+  if (preferFeedContent && fallbackFeedUrl) {
+    const rssBlocks = await fetchSingleFeedEntryBlocks(fallbackFeedUrl, url, title, httpRequest);
+    if (hasSufficientBlocks(rssBlocks)) return rssBlocks;
+  }
+
+  // 1) Try direct SSR HTML extraction (ultra-fast for whitelisted domestic & tech media)
   if (url && /^https?:\/\//i.test(url)) {
     try {
-      const html = await httpRequest(url, { timeoutMs: 7000 });
+      const html = await httpRequest(url, { timeoutMs });
       const blocks = extractReadableArticleFromHtml(html, url);
       if (hasSufficientBlocks(blocks)) return blocks;
     } catch {
@@ -1561,14 +1728,14 @@ export async function extractWebPageDetail(url, httpRequest, fallbackFeedUrl = "
     }
   }
 
-  // 2) If item originated from an RSS/Atom feed with full <content:encoded> (e.g. 36kr / Solidot / Blogs)
-  if (fallbackFeedUrl) {
+  // 2) If item originated from an RSS/Atom feed with <content:encoded> / <description>
+  if (!preferFeedContent && fallbackFeedUrl) {
     const rssBlocks = await fetchSingleFeedEntryBlocks(fallbackFeedUrl, url, title, httpRequest);
     if (hasSufficientBlocks(rssBlocks)) return rssBlocks;
   }
 
-  // 3) Universal Jina Reader Markdown extraction (works across ANY external domain!)
-  const jinaBlocks = await fetchViaJinaReader(url, httpRequest);
+  // 3) Universal Jina Reader Markdown extraction (works across external domains)
+  const jinaBlocks = await fetchViaJinaReader(url, httpRequest, timeoutMs);
   if (jinaBlocks.length) return jinaBlocks;
 
   throw new Error("未能获取到正文内容");
@@ -1708,12 +1875,15 @@ export async function fetchArticleDetail(article, httpRequest) {
   }
 
   // 2. SSPai (少数派) Official Full Article API
-  const sspaiMatch = url.match(/sspai\.com\/post\/(\d+)/i);
-  if (sspaiMatch?.[1]) {
+  const sspaiId =
+    meta.kind === "sspai-article"
+      ? meta.articleId
+      : url.match(/sspai\.com\/post\/(\d+)/i)?.[1];
+  if (sspaiId) {
     try {
       const json = await fetchJson(
         httpRequest,
-        `https://sspai.com/api/v1/article/info/get?id=${sspaiMatch[1]}&view=second`,
+        `https://sspai.com/api/v1/article/info/get?id=${sspaiId}&view=second`,
       );
       const data = json?.data || {};
       const blocks = [];
@@ -1727,6 +1897,92 @@ export async function fetchArticleDetail(article, httpRequest) {
         };
       }
     } catch {}
+  }
+
+  // 2b. Ruby China Official Full Technical Topic + Replies API
+  if (meta.kind === "rubychina-topic" && meta.topicId) {
+    const [topicRes, repliesRes] = await Promise.allSettled([
+      fetchJson(httpRequest, `https://ruby-china.org/api/v3/topics/${meta.topicId}.json`),
+      fetchJson(
+        httpRequest,
+        `https://ruby-china.org/api/v3/topics/${meta.topicId}/replies.json?limit=8`,
+      ),
+    ]);
+    const blocks = [];
+    let subtitle;
+    if (topicRes.status === "fulfilled" && topicRes.value?.topic) {
+      const t = topicRes.value.topic;
+      if (t.user?.login) {
+        subtitle = `作者：@${t.user.login}${t.node_name ? ` · ${t.node_name}` : ""}`;
+      }
+      const mainBlocks = t.body_html
+        ? extractHtmlToBlocks(t.body_html, url)
+        : parseMarkdownToBlocks(t.body || "");
+      blocks.push(...mainBlocks);
+    }
+    if (!blocks.length) blocks.push({ type: "p", text: article.title });
+
+    const comments =
+      repliesRes.status === "fulfilled" && Array.isArray(repliesRes.value?.replies)
+        ? repliesRes.value.replies
+            .filter((r) => !r.deleted)
+            .slice(0, 8)
+            .map((r) => ({
+              author: `@${r.user?.login || "dev"}`,
+              text: cleanInlineText(r.body_html || r.body || ""),
+            }))
+            .filter((c) => c.text.length >= 2)
+        : [];
+
+    return { subtitle, blocks, comments };
+  }
+
+  // 2c. Bilibili Popular Video Live Detail API
+  if (meta.kind === "bilibili-video" && meta.bvid) {
+    const json = await fetchJson(
+      httpRequest,
+      `https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(meta.bvid)}`,
+    );
+    const d = json?.data || {};
+    const blocks = [];
+    const cover = resolveHttpsImageUrl(d.pic, url);
+    if (cover) blocks.push({ type: "img", src: cover, alt: d.title || "" });
+
+    if (meta.reason) {
+      blocks.push({ type: "quote", text: `热门看点：${meta.reason}` });
+    } else if (d.dynamic && d.dynamic.trim().length >= 6) {
+      blocks.push({ type: "quote", text: `动态导语：${d.dynamic.trim()}` });
+    }
+
+    const descText = String(d.desc || "").trim();
+    if (descText && descText !== "-") {
+      blocks.push({ type: "h", text: "视频简介与背景" });
+      for (const line of descText.split(/\n+/).map((s) => s.trim()).filter((s) => s.length >= 3)) {
+        blocks.push({ type: "p", text: line });
+      }
+    } else {
+      blocks.push({ type: "p", text: article.title });
+    }
+
+    if (Array.isArray(d.pages) && d.pages.length > 1) {
+      const partItems = d.pages
+        .slice(0, 10)
+        .map((p, i) => `P${i + 1} ${p.part || ""}`.trim())
+        .filter((s) => s.length >= 3);
+      if (partItems.length) {
+        blocks.push({ type: "h", text: `内容分集（共 ${d.pages.length} P）` });
+        blocks.push({ type: "li", items: partItems });
+      }
+    }
+
+    const views = Number(d.stat?.view || 0).toLocaleString("zh-CN");
+    const likes = Number(d.stat?.like || 0).toLocaleString("zh-CN");
+    const danmaku = Number(d.stat?.danmaku || 0).toLocaleString("zh-CN");
+    const subtitle = d.owner?.name
+      ? `UP主：${d.owner.name} · 播放 ${views} · 弹幕 ${danmaku} · 点赞 ${likes}`
+      : undefined;
+
+    return { subtitle, blocks };
   }
 
   // 3. Juejin (稀土掘金) Official Full Markdown Detail API
@@ -1828,8 +2084,12 @@ export async function fetchArticleDetail(article, httpRequest) {
   if (meta.kind === "hn" && meta.itemId) {
     const isSelfHn = !url || url.includes("news.ycombinator.com");
     const [hnItemRes, extBlocksRes] = await Promise.allSettled([
-      fetchJson(httpRequest, `https://hn.algolia.com/api/v1/items/${meta.itemId}`),
-      isSelfHn ? Promise.resolve([]) : extractWebPageDetail(url, httpRequest),
+      fetchJson(httpRequest, `https://hn.algolia.com/api/v1/items/${meta.itemId}`, {
+        timeoutMs: 5500,
+      }),
+      isSelfHn
+        ? Promise.resolve([])
+        : extractWebPageDetail(url, httpRequest, "", article.title, { timeoutMs: 4800 }),
     ]);
 
     const blocks = [];
@@ -1853,12 +2113,51 @@ export async function fetchArticleDetail(article, httpRequest) {
           });
         }
       }
+      if (!blocks.length && hn.url) {
+        blocks.push({
+          type: "quote",
+          text: `原文站点（${new URL(hn.url).hostname}）需在浏览器直接访问，以下为 Hacker News 社区实时讨论。`,
+        });
+      }
     }
 
     if (!blocks.length && !comments.length) {
       throw new Error("未能获取到 HN 原文或讨论详情");
     }
     return { blocks, comments };
+  }
+
+  // 7a. ArXiv Paper Live HTTPS Query (Full Abstract + Authors + Comment)
+  if (meta.kind === "arxiv-paper" && meta.arxivId) {
+    const xml = await httpRequest(
+      `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(meta.arxivId)}`,
+      { timeoutMs: 6500 },
+    );
+    const entry = xml.match(/<entry\b[^>]*>([\s\S]*?)<\/entry>/i)?.[1] || "";
+    const authors = [...entry.matchAll(/<author\b[^>]*>[\s\S]*?<name>([\s\S]*?)<\/name>[\s\S]*?<\/author>/gi)]
+      .map((m) => decodeHtmlEntities(m[1]).trim())
+      .filter(Boolean)
+      .slice(0, 8)
+      .join(", ");
+    const comment = decodeHtmlEntities(readXmlTag(entry, ["arxiv:comment"])).trim();
+    const summary = decodeHtmlEntities(readXmlTag(entry, ["summary"]))
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const blocks = [];
+    if (comment) {
+      blocks.push({ type: "quote", text: `Note: ${comment}` });
+    }
+    if (summary) {
+      blocks.push({ type: "h", text: "Abstract" });
+      blocks.push({ type: "p", text: summary });
+    }
+    if (!blocks.length) throw new Error("未能获取到 ArXiv 论文摘要");
+
+    return {
+      subtitle: authors ? `Authors: ${authors}` : undefined,
+      blocks,
+    };
   }
 
   // 7. HuggingFace Daily Papers / ArXiv Full Abstract & Metadata
@@ -1930,6 +2229,7 @@ export async function fetchArticleDetail(article, httpRequest) {
     httpRequest,
     meta.feedUrl || "",
     article.title,
+    { preferFeedContent: Boolean(meta.preferFeedContent) },
   );
   return { blocks };
 }
