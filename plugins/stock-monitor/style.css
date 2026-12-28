@@ -33,9 +33,13 @@
   --mkt-us-text: #8eccff;
   --mkt-us-border: rgba(86, 176, 255, 0.28);
 
-  --mkt-crypto-bg: rgba(247, 166, 0, 0.16);
-  --mkt-crypto-text: #fbbf24;
-  --mkt-crypto-border: rgba(247, 166, 0, 0.30);
+  --mkt-gold-bg: rgba(234, 179, 8, 0.18);
+  --mkt-gold-text: #f5d061;
+  --mkt-gold-border: rgba(234, 179, 8, 0.34);
+
+  --mkt-crypto-bg: rgba(249, 115, 22, 0.16);
+  --mkt-crypto-text: #fda45a;
+  --mkt-crypto-border: rgba(249, 115, 22, 0.30);
 
   /* Quote Up / Down Semantic Tokens (Default: Red Up, Green Down) */
   --quote-up: #ff5e57;
@@ -80,9 +84,13 @@
     --mkt-us-text: #1060b0;
     --mkt-us-border: rgba(21, 118, 214, 0.22);
 
-    --mkt-crypto-bg: rgba(217, 130, 0, 0.12);
-    --mkt-crypto-text: #a15c00;
-    --mkt-crypto-border: rgba(217, 130, 0, 0.25);
+    --mkt-gold-bg: rgba(180, 128, 0, 0.13);
+    --mkt-gold-text: #8c6200;
+    --mkt-gold-border: rgba(180, 128, 0, 0.28);
+
+    --mkt-crypto-bg: rgba(217, 102, 16, 0.12);
+    --mkt-crypto-text: #b44c00;
+    --mkt-crypto-border: rgba(217, 102, 16, 0.25);
 
     --quote-up: #d63629;
     --quote-up-bg: rgba(214, 54, 41, 0.11);
@@ -126,9 +134,13 @@
   --mkt-us-text: #1060b0;
   --mkt-us-border: rgba(21, 118, 214, 0.22);
 
-  --mkt-crypto-bg: rgba(217, 130, 0, 0.12);
-  --mkt-crypto-text: #a15c00;
-  --mkt-crypto-border: rgba(217, 130, 0, 0.25);
+  --mkt-gold-bg: rgba(180, 128, 0, 0.13);
+  --mkt-gold-text: #8c6200;
+  --mkt-gold-border: rgba(180, 128, 0, 0.28);
+
+  --mkt-crypto-bg: rgba(217, 102, 16, 0.12);
+  --mkt-crypto-text: #b44c00;
+  --mkt-crypto-border: rgba(217, 102, 16, 0.25);
 
   --quote-up: #d63629;
   --quote-up-bg: rgba(214, 54, 41, 0.11);
@@ -234,12 +246,12 @@ mark {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   flex: 1;
-  min-width: 192px;
-  max-width: 242px;
+  min-width: 164px;
+  max-width: 222px;
   height: 30px;
-  padding: 0 9px;
+  padding: 0 8px;
   border: 0.5px solid var(--tao-border);
   border-radius: 8px;
   background: var(--tao-surface);
@@ -250,7 +262,7 @@ mark {
 }
 
 .search-box:focus-within {
-  max-width: 256px;
+  max-width: 234px;
   border-color: var(--tao-focus-ring);
   background: var(--tao-btn-bg);
 }
@@ -311,9 +323,9 @@ mark {
 .market-tab {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 6.5px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -321,6 +333,7 @@ mark {
   font: inherit;
   font-size: 11.5px;
   font-weight: 500;
+  white-space: nowrap;
   transition: background 100ms ease, color 100ms ease;
 }
 
@@ -392,8 +405,8 @@ mark {
 /* ---------- 2. Core Market Indices Strip ---------- */
 .indices-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
   padding: 6px 14px;
   border-bottom: 0.5px solid var(--tao-divider);
   background: var(--stock-footer-bg);
@@ -404,19 +417,31 @@ mark {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 4px 7px;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px 6px;
   border-radius: 7px;
   border: 0.5px solid var(--tao-border);
   background: var(--stock-card-bg);
-  font-size: 11px;
+  font: inherit;
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
+}
+
+.index-pill-toggle {
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+
+.index-pill-toggle:hover {
+  background: var(--stock-hover-bg);
+  border-color: var(--mkt-gold-border);
 }
 
 .index-left {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -424,14 +449,17 @@ mark {
   color: var(--tao-text-secondary);
   font-weight: 500;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .index-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex: none;
   font-family: var(--tao-font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .index-val {
@@ -471,6 +499,12 @@ mark {
   background: var(--mkt-us-bg);
   color: var(--mkt-us-text);
   border: 0.5px solid var(--mkt-us-border);
+}
+
+.mkt-gold {
+  background: var(--mkt-gold-bg);
+  color: var(--mkt-gold-text);
+  border: 0.5px solid var(--mkt-gold-border);
 }
 
 .mkt-crypto {
@@ -1045,6 +1079,13 @@ mark {
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.1;
+}
+
+.hero-unit {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tao-text-muted);
 }
 
 .hero-change {

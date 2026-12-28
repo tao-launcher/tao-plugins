@@ -4,7 +4,7 @@ import {
   CORE_INDICES,
   QUICK_PICK_IDS,
   computeSeriesXRatios,
-  currencyForMarket,
+  currencyForStock,
   downsampleSeries,
   fetchBatchQuotes,
   fetchStockTrend,
@@ -17,6 +17,8 @@ import {
   priceDecimals,
   searchLocalCatalog,
   searchStocks,
+  unitForStock,
+  unitLabelForStock,
 } from "./api.mjs";
 
 const STORAGE_WATCHLIST_KEY = "watchlist_v1";
@@ -31,10 +33,10 @@ const STARTER_PORTFOLIO_IDS = [
   "sz300750",
   "hk00700",
   "usNVDA",
-  "usAAPL",
+  "gold_AU9999",
+  "gold_XAU",
   "crypto_BTC",
   "crypto_ETH",
-  "crypto_SOL",
 ];
 
 // DOM References
@@ -60,13 +62,14 @@ let detailTrendCache = new Map(); // `${id}:${range}` -> { points, prevClose, fe
 let tickFlashById = new Map(); // id -> "tick-up" | "tick-down"
 
 let selectedId = "";
-let marketFilter = "ALL"; // "ALL" | "CN" | "HK" | "US"
+let marketFilter = "ALL"; // "ALL" | "CN" | "HK" | "US" | "GOLD" | "CRYPTO"
 let searchScope = "ALL";
 let sortMode = "custom"; // "custom" | "pct-desc" | "pct-asc"
 let colorMode = "red-up"; // "red-up" | "green-up" | "mono"
 let layoutMode = "split"; // "split" | "table"
 let badgeMetric = "pct"; // "pct" | "amt"
 let chartRange = "1D"; // "1D" | "5D" | "1M"
+let goldBenchmarkMode = "cn"; // "cn" (沪金 Au99.99 ¥/g) | "intl" (伦敦金 XAU $/oz)
 
 let searchOpen = false;
 let searchResults = [];
@@ -133,8 +136,22 @@ function textDirClass(val) {
 function mktBadgeClass(market) {
   if (market === "CN") return "mkt-cn";
   if (market === "HK") return "mkt-hk";
+  if (market === "GOLD") return "mkt-gold";
   if (market === "CRYPTO") return "mkt-crypto";
   return "mkt-us";
+}
+
+function formatAxisDateLabel(label) {
+  const raw = String(label ?? "").trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(5, 10);
+  return raw.slice(0, 5);
+}
+
+function formatAxisTimeLabel(label) {
+  const raw = String(label ?? "").trim();
+  const match = /(\d{1,2}:\d{2})(?::\d{2})?$/.exec(raw);
+  return match ? match[1] : raw.slice(0, 5);
 }
 
 function syncEscapeBehavior() {
@@ -192,6 +209,8 @@ async function saveWatchlist() {
     exchange: item.exchange,
     code: item.code,
     symbol: item.symbol,
+    currency: currencyForStock(item),
+    unit: unitForStock(item),
     secid: item.secid || "",
     tencentCode: item.tencentCode || "",
     binancePair: item.binancePair || "",
@@ -216,6 +235,7 @@ async function savePrefs() {
       badgeMetric,
       sortMode,
       selectedId,
+      goldBenchmarkMode,
     });
   } catch {
     // Ignore
@@ -264,7 +284,8 @@ async function restoreState() {
         .filter((item) => item && typeof item.id === "string" && item.code)
         .map((item) => ({
           ...item,
-          currency: currencyForMarket(item.market),
+          currency: currencyForStock(item),
+          unit: unitForStock(item),
           pinned: Boolean(item.pinned),
         }));
     }
@@ -272,6 +293,7 @@ async function restoreState() {
     if (savedPrefs && typeof savedPrefs === "object") {
       if (savedPrefs.selectedId) selectedId = String(savedPrefs.selectedId);
       if (savedPrefs.badgeMetric === "amt") badgeMetric = "amt";
+      if (savedPrefs.goldBenchmarkMode === "intl") goldBenchmarkMode = "intl";
       if (savedPrefs.colorMode) applyColorMode(savedPrefs.colorMode, false);
       if (savedPrefs.sortMode) applySortMode(savedPrefs.sortMode, false);
       if (savedPrefs.layoutMode) layoutMode = savedPrefs.layoutMode === "table" ? "table" : "split";
@@ -447,32 +469,86 @@ function buildDetailChartSvg(stock, quote, trendEntry) {
 
 // ---------- Rendering ----------
 function renderIndices() {
-  indicesStrip.innerHTML = CORE_INDICES.map((idx) => {
-    const q = quotesById.get(idx.id);
-    const badgeCls = mktBadgeClass(idx.market);
-    const isCrypto = idx.market === "CRYPTO";
-    const fracDigits = isCrypto && q?.price >= 1000 ? 0 : 2;
-    const priceText =
-      q && q.price > 0
-        ? (isCrypto ? "$" : "") +
-          q.price.toLocaleString("en-US", {
-            minimumFractionDigits: fracDigits,
-            maximumFractionDigits: fracDigits,
-          })
-        : "—";
-    const pctText = q ? formatSigned(q.pct, 2, "%") : "—";
-    const tCls = q ? textDirClass(q.pct) : "is-flat";
-    return `<div class="index-pill">
-      <div class="index-left">
-        <span class="mkt-badge ${badgeCls}">${escapeHtml(idx.badge)}</span>
-        <span class="index-name">${escapeHtml(idx.name)}</span>
-      </div>
-      <div class="index-right">
-        <span class="index-val">${escapeHtml(priceText)}</span>
-        <span class="${tCls}">${escapeHtml(pctText)}</span>
-      </div>
-    </div>`;
-  }).join("");
+  const goldCn = CORE_INDICES.find((i) => i.id === "idx_gold_cn");
+  const goldIntl = CORE_INDICES.find((i) => i.id === "idx_gold_xau");
+  const qGoldCn = goldCn ? quotesById.get(goldCn.id) : null;
+  const qGoldIntl = goldIntl ? quotesById.get(goldIntl.id) : null;
+
+  let activeGold = goldBenchmarkMode === "intl" ? goldIntl : goldCn;
+  if (activeGold === goldCn && !qGoldCn?.price && qGoldIntl?.price) {
+    activeGold = goldIntl;
+  } else if (activeGold === goldIntl && !qGoldIntl?.price && qGoldCn?.price) {
+    activeGold = goldCn;
+  }
+
+  const displayIndices = CORE_INDICES.filter(
+    (idx) => idx.benchmarkGroup !== "gold" || idx === activeGold,
+  );
+
+  const goldTooltipParts = [];
+  if (qGoldCn?.price) {
+    goldTooltipParts.push(
+      `沪金9999 ¥${qGoldCn.price.toFixed(2)}/克 (${formatSigned(qGoldCn.pct, 2, "%")})`,
+    );
+  }
+  if (qGoldIntl?.price) {
+    goldTooltipParts.push(
+      `伦敦金 $${qGoldIntl.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/盎司 (${formatSigned(qGoldIntl.pct, 2, "%")})`,
+    );
+  }
+  const goldTooltip =
+    (goldTooltipParts.length > 0 ? `${goldTooltipParts.join(" · ")} · ` : "") +
+    "点击切换 沪金(¥/克) / 伦敦金($/盎司)";
+
+  indicesStrip.innerHTML = displayIndices
+    .map((idx) => {
+      const q = quotesById.get(idx.id);
+      const badgeCls = mktBadgeClass(idx.market);
+      const isCrypto = idx.market === "CRYPTO";
+      const isGold = idx.market === "GOLD";
+      const prefix = isCrypto ? "$" : isGold ? currencyForStock(idx) : "";
+      const fracDigits =
+        q?.price >= 10_000
+          ? 0
+          : (isCrypto || isGold) && q?.price >= 1_000
+            ? 0
+            : 2;
+      const priceText =
+        q && q.price > 0
+          ? prefix +
+            q.price.toLocaleString("en-US", {
+              minimumFractionDigits: fracDigits,
+              maximumFractionDigits: fracDigits,
+            })
+          : "—";
+      const pctText = q ? formatSigned(q.pct, 2, "%") : "—";
+      const tCls = q ? textDirClass(q.pct) : "is-flat";
+
+      if (isGold) {
+        return `<button class="index-pill index-pill-toggle" data-toggle-gold="1" type="button" title="${escapeHtml(goldTooltip)}">
+          <div class="index-left">
+            <span class="mkt-badge ${badgeCls}">${escapeHtml(idx.badge)}</span>
+            <span class="index-name">${escapeHtml(idx.name)}</span>
+          </div>
+          <div class="index-right">
+            <span class="index-val">${escapeHtml(priceText)}</span>
+            <span class="${tCls}">${escapeHtml(pctText)}</span>
+          </div>
+        </button>`;
+      }
+
+      return `<div class="index-pill">
+        <div class="index-left">
+          <span class="mkt-badge ${badgeCls}">${escapeHtml(idx.badge)}</span>
+          <span class="index-name">${escapeHtml(idx.name)}</span>
+        </div>
+        <div class="index-right">
+          <span class="index-val">${escapeHtml(priceText)}</span>
+          <span class="${tCls}">${escapeHtml(pctText)}</span>
+        </div>
+      </div>`;
+    })
+    .join("");
 }
 
 function renderQuickPicks() {
@@ -501,6 +577,9 @@ function getFilteredWatchlist() {
   );
   document.getElementById("cnt-US").textContent = String(
     watchlist.filter((s) => s.market === "US").length,
+  );
+  document.getElementById("cnt-GOLD").textContent = String(
+    watchlist.filter((s) => s.market === "GOLD").length,
   );
   document.getElementById("cnt-CRYPTO").textContent = String(
     watchlist.filter((s) => s.market === "CRYPTO").length,
@@ -568,11 +647,12 @@ function renderWatchlist() {
       const dir = q ? dirClass(diff) : "flat";
       const tCls = q ? textDirClass(diff) : "is-flat";
       const flash = tickFlashById.get(stock.id) || "";
-      const session = getMarketTradingStatus(stock.market, now);
+      const session = getMarketTradingStatus(stock.market, now, stock);
       const sparkEntry = sparklinesById.get(stock.id);
+      const currency = currencyForStock(stock);
 
       const priceStr = q
-        ? `${stock.currency}${formatPrice(stock, q.price)}`
+        ? `${currency}${formatPrice(stock, q.price)}`
         : "加载中…";
       const deltaStr = q ? formatSigned(diff, dec) : "—";
       const pillStr = q
@@ -580,7 +660,10 @@ function renderWatchlist() {
           ? formatSigned(pct, 2, "%")
           : formatSigned(diff, dec)
         : "—";
-      const subRight = stock.enName || session.label;
+      const subRight =
+        stock.market === "GOLD"
+          ? unitLabelForStock(stock)
+          : stock.enName || session.label;
 
       return `<div class="stock-row ${stock.id === selectedId ? "is-selected" : ""} ${flash}" data-id="${escapeHtml(stock.id)}">
         <div class="stock-ident">
@@ -649,7 +732,7 @@ function renderDetailPane() {
   const q = quotesById.get(stock.id);
   const dec = priceDecimals(stock, q?.price);
   const tCls = q ? textDirClass(q.diff) : "is-flat";
-  const session = getMarketTradingStatus(stock.market);
+  const session = getMarketTradingStatus(stock.market, new Date(), stock);
   const cacheKey = `${stock.id}:${chartRange}`;
   const trendEntry =
     chartRange === "1D"
@@ -660,6 +743,9 @@ function renderDetailPane() {
   activeChartState = { ...chartBuilt, stock };
 
   const isCrypto = stock.market === "CRYPTO";
+  const isGold = stock.market === "GOLD";
+  const currency = currencyForStock(stock);
+  const unit = unitForStock(stock);
   const defaultReadout =
     chartRange === "1D"
       ? isCrypto
@@ -669,28 +755,48 @@ function renderDetailPane() {
         ? isCrypto
           ? "近 5 日 2H K线走势"
           : "近 5 个交易日分时走势"
-        : isCrypto
-          ? "近 30 日日线收盘走势"
-          : "近 25 个交易日日K收盘走势";
+        : trendEntry?.fallbackRange === "5D"
+          ? "近 5 日分时走势（日K暂不可用）"
+          : isCrypto
+            ? "近 30 日日线收盘走势"
+            : "近 25 个交易日日K收盘走势";
 
   const sessionCfg = chartRange === "1D" ? getIntradaySessionConfig(stock.market) : null;
-  const axisLabels =
-    chartRange === "1D"
-      ? sessionCfg
-        ? sessionCfg.axisLabels
-        : ["24H前", "12H前", "现在"]
-      : [
-          chartBuilt.points[0]?.label?.slice(0, 5) || "",
-          "",
-          chartBuilt.points[chartBuilt.points.length - 1]?.label?.slice(0, 5) || "",
-        ];
+  let axisLabels;
+  if (chartRange === "1D") {
+    if (sessionCfg) {
+      axisLabels = sessionCfg.axisLabels;
+    } else if (isGold && chartBuilt.points.length >= 2) {
+      const firstPt = chartBuilt.points[0];
+      const midPt = chartBuilt.points[Math.floor(chartBuilt.points.length / 2)];
+      const lastPt = chartBuilt.points[chartBuilt.points.length - 1];
+      axisLabels = [
+        formatAxisTimeLabel(firstPt?.label),
+        formatAxisTimeLabel(midPt?.label),
+        formatAxisTimeLabel(lastPt?.label),
+      ];
+    } else if (isGold) {
+      axisLabels = ["开盘", "", "最新"];
+    } else {
+      axisLabels = ["24H前", "12H前", "现在"];
+    }
+  } else {
+    axisLabels = [
+      formatAxisDateLabel(chartBuilt.points[0]?.label),
+      "",
+      formatAxisDateLabel(chartBuilt.points[chartBuilt.points.length - 1]?.label),
+    ];
+  }
   const chartWidth = chartBuilt.width || 264;
   const midRatio = sessionCfg ? sessionCfg.midRatio : 0.5;
   const midLeftPct = (((midRatio * (chartWidth - 8)) + 4) / chartWidth) * 100;
 
   const priceHero = q
-    ? `${stock.currency}${formatPrice(stock, q.price)}`
+    ? `${currency}${formatPrice(stock, q.price)}`
     : "加载中…";
+  const unitHero = q && isGold && unit
+    ? `<span class="hero-unit">${escapeHtml(unit)}</span>`
+    : "";
   const changeHero = q
     ? `${formatSigned(q.diff, dec)} (${formatSigned(q.pct, 2, "%")})`
     : "";
@@ -698,9 +804,10 @@ function renderDetailPane() {
     typeof q?.turnoverRate === "number" && Number.isFinite(q.turnoverRate)
       ? `${q.turnoverRate.toFixed(2)}%`
       : "—";
-  const cryptoAmplitudeStr =
-    isCrypto && q && q.open > 0 && q.high >= q.low
-      ? `${(((q.high - q.low) / q.open) * 100).toFixed(2)}%`
+  const amplitudeBase = isCrypto ? q?.open : q?.prevClose;
+  const amplitudeStr =
+    q && amplitudeBase > 0 && q.high >= q.low
+      ? `${(((q.high - q.low) / amplitudeBase) * 100).toFixed(2)}%`
       : "—";
 
   detailPane.innerHTML = `
@@ -724,7 +831,7 @@ function renderDetailPane() {
 
     <div class="detail-hero">
       <div class="hero-price-row">
-        <span class="hero-price ${tCls}">${escapeHtml(priceHero)}</span>
+        <span class="hero-price ${tCls}">${escapeHtml(priceHero)}${unitHero}</span>
         <span class="hero-change ${tCls}">${escapeHtml(changeHero)}</span>
       </div>
       <div class="hero-ext">${escapeHtml(stock.enName || `${stock.symbol} · 实时监控标的`)}</div>
@@ -760,8 +867,8 @@ function renderDetailPane() {
       <div class="metric-item"><span class="metric-label">${isCrypto ? "24H最低" : "最低"}</span><span class="metric-val">${escapeHtml(formatPrice(stock, q?.low))}</span></div>
       <div class="metric-item"><span class="metric-label">${isCrypto ? "24H量" : "成交量"}</span><span class="metric-val">${escapeHtml(formatVolume(q?.volume, stock.market, stock.code))}</span></div>
       <div class="metric-item"><span class="metric-label">${isCrypto ? "24H额" : "成交额"}</span><span class="metric-val">${escapeHtml(isCrypto && q?.turnover ? `$${formatLargeNumber(q.turnover)}` : formatLargeNumber(q?.turnover))}</span></div>
-      <div class="metric-item"><span class="metric-label">${isCrypto ? "24H振幅" : "换手率"}</span><span class="metric-val">${escapeHtml(isCrypto ? cryptoAmplitudeStr : turnoverRateStr)}</span></div>
-      <div class="metric-item"><span class="metric-label">${isCrypto && !q?.mktCap ? "交易对" : "总市值"}</span><span class="metric-val">${escapeHtml(isCrypto && !q?.mktCap ? stock.symbol : formatLargeNumber(q?.mktCap))}</span></div>
+      <div class="metric-item"><span class="metric-label">${isCrypto ? "24H振幅" : isGold ? "日内振幅" : "换手率"}</span><span class="metric-val">${escapeHtml(isCrypto || isGold ? amplitudeStr : turnoverRateStr)}</span></div>
+      <div class="metric-item"><span class="metric-label">${isGold ? "计价单位" : isCrypto && !q?.mktCap ? "交易对" : "总市值"}</span><span class="metric-val">${escapeHtml(isGold ? unitLabelForStock(stock) : isCrypto && !q?.mktCap ? stock.symbol : formatLargeNumber(q?.mktCap))}</span></div>
     </div>
   `;
 }
@@ -774,8 +881,8 @@ function renderSearchPopover() {
   if (searchResults.length === 0) {
     searchResultsList.innerHTML = `<div class="search-empty">${
       searchLoading
-        ? "正在检索全球证券市场…"
-        : `未找到匹配「${escapeHtml(q)}」的 A股 / 港股 / 美股 / 加密货币标的`
+        ? "正在检索全球市场行情…"
+        : `未找到匹配「${escapeHtml(q)}」的 A股 / 港股 / 美股 / 黄金 / 加密货币标的`
     }</div>`;
     return;
   }
@@ -791,7 +898,7 @@ function renderSearchPopover() {
       const snap = quotesById.get(s.id) || searchQuotesById.get(s.id);
       const tCls = snap ? textDirClass(snap.pct) : "is-flat";
       const priceStr = snap
-        ? `${s.currency}${formatPrice(s, snap.price)}`
+        ? `${currencyForStock(s)}${formatPrice(s, snap.price)}`
         : "";
       const pctStr = snap ? formatSigned(snap.pct, 2, "%") : "";
       const enSuffix = s.enName
@@ -883,13 +990,14 @@ async function refreshAllQuotes(isManual = false) {
         sp &&
         Array.isArray(sp.points) &&
         sp.points.length > 0 &&
-        getMarketTradingStatus(stock.market, now).kind === "live"
+        getMarketTradingStatus(stock.market, now, stock).kind === "live"
       ) {
         const last = sp.points[sp.points.length - 1];
         if (stock.market === "CRYPTO") {
           last.price = nextQuote.price;
         } else {
-          const nextLabel = getExchangeClockLabel(stock.market, now);
+          const clockMarket = stock.market === "GOLD" ? "CN" : stock.market;
+          const nextLabel = getExchangeClockLabel(clockMarket, now);
           const nextDate = nextLabel.slice(0, 10);
           const lastDate = /^\d{4}-\d{2}-\d{2}\s/.test(last.label)
             ? last.label.slice(0, 10)
@@ -902,6 +1010,8 @@ async function refreshAllQuotes(isManual = false) {
             } else if (nextMins > lastMins) {
               sp.points.push({ label: nextLabel, price: nextQuote.price });
             }
+          } else if (stock.market === "GOLD") {
+            last.price = nextQuote.price;
           }
         }
       }
@@ -1059,7 +1169,8 @@ function addStockToWatchlist(stockItem, { select = true, toast = true } = {}) {
 
   watchlist.unshift({
     ...stockItem,
-    currency: currencyForMarket(stockItem.market),
+    currency: currencyForStock(stockItem),
+    unit: unitForStock(stockItem),
     pinned: false,
   });
 
@@ -1119,8 +1230,9 @@ async function copySelectedQuote() {
     return;
   }
   const dec = priceDecimals(stock, q.price);
+  const unit = unitForStock(stock);
   const summary =
-    `${stock.name} (${stock.symbol}) ${stock.currency}${formatPrice(stock, q.price)} ` +
+    `${stock.name} (${stock.symbol}) ${currencyForStock(stock)}${formatPrice(stock, q.price)}${unit} ` +
     `${formatSigned(q.pct, 2, "%")} (${formatSigned(q.diff, dec)})`;
   try {
     await tao.clipboard.writeText(summary);
@@ -1200,6 +1312,14 @@ searchResultsList.addEventListener("click", (event) => {
     setSearchOpen(false);
     searchInput.blur();
   }
+});
+
+indicesStrip.addEventListener("click", (event) => {
+  const toggleBtn = event.target.closest("[data-toggle-gold]");
+  if (!toggleBtn) return;
+  goldBenchmarkMode = goldBenchmarkMode === "cn" ? "intl" : "cn";
+  void savePrefs();
+  renderIndices();
 });
 
 document.getElementById("market-tabs").addEventListener("click", (event) => {
@@ -1315,7 +1435,7 @@ detailPane.addEventListener("mousemove", (event) => {
     const base = activeChartState.prevClose;
     const pct = base > 0 ? ((pt.price - base) / base) * 100 : 0;
     const label = pt.label.length > 11 ? pt.label.slice(5) : pt.label;
-    readout.textContent = `${label} · ${activeChartState.stock.currency}${formatPrice(activeChartState.stock, pt.price)} (${formatSigned(pct, 2, "%")})`;
+    readout.textContent = `${label} · ${currencyForStock(activeChartState.stock)}${formatPrice(activeChartState.stock, pt.price)} (${formatSigned(pct, 2, "%")})`;
   }
 });
 
@@ -1348,8 +1468,9 @@ document.getElementById("btn-add-starter").addEventListener("click", () => {
     if (item && !watchlist.some((w) => w.id === id)) {
       watchlist.unshift({
         ...item,
-        currency: currencyForMarket(item.market),
-        pinned: id === "sh600519" || id === "usNVDA" || id === "crypto_BTC",
+        currency: currencyForStock(item),
+        unit: unitForStock(item),
+        pinned: id === "sh600519" || id === "gold_AU9999" || id === "usNVDA" || id === "crypto_BTC",
       });
     }
   }
@@ -1359,7 +1480,7 @@ document.getElementById("btn-add-starter").addEventListener("click", () => {
   renderWatchlist();
   void refreshAllQuotes(true);
   void ensureSelectedTrendLoaded(true);
-  void tao.ui.toast("已导入 A股 / 港股 / 美股 / 加密 示例监控组合");
+  void tao.ui.toast("已导入 A股 / 港股 / 美股 / 黄金 / 加密 示例监控组合");
 });
 
 // Global Keyboard Flow
@@ -1449,7 +1570,7 @@ window.addEventListener("keydown", (event) => {
 
   if (event.key === "Tab") {
     event.preventDefault();
-    const order = ["ALL", "CN", "HK", "US", "CRYPTO"];
+    const order = ["ALL", "CN", "HK", "US", "GOLD", "CRYPTO"];
     const step = event.shiftKey ? -1 : 1;
     const next = order[(order.indexOf(marketFilter) + step + order.length) % order.length];
     setMarketFilter(next);

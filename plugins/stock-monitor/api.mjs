@@ -1,5 +1,5 @@
 /**
- * Multi-market (A股 / 港股 / 美股 / 加密货币) search, real-time batch quotes,
+ * Multi-market (A股 / 港股 / 美股 / 黄金贵金属 / 加密货币) search, real-time batch quotes,
  * intraday / 24H / K-line trends, and bilingual ticker normalization.
  */
 
@@ -32,6 +32,30 @@ export const CORE_INDICES = [
     tencentCode: "usIXIC",
   },
   {
+    id: "idx_gold_cn",
+    badge: "金",
+    market: "GOLD",
+    name: "沪金",
+    currency: "¥",
+    unit: "/克",
+    secid: "118.AU9999",
+    tencentCode: "",
+    benchmarkGroup: "gold",
+    benchmarkMode: "cn",
+  },
+  {
+    id: "idx_gold_xau",
+    badge: "金",
+    market: "GOLD",
+    name: "伦敦金",
+    currency: "$",
+    unit: "/盎司",
+    secid: "122.XAU",
+    tencentCode: "hf_XAU",
+    benchmarkGroup: "gold",
+    benchmarkMode: "intl",
+  },
+  {
     id: "idx_btc",
     badge: "币",
     market: "CRYPTO",
@@ -43,10 +67,24 @@ export const CORE_INDICES = [
 ];
 
 /**
- * Curated bilingual catalog of popular A-share, HK, US equities, and Cryptocurrencies.
- * Provides 0ms local search, English/Chinese brand matching, and quick-add presets.
+ * Curated bilingual catalog of popular A-share, HK, US equities, Gold/Precious Metals,
+ * and Cryptocurrencies. Provides 0ms local search, English/Chinese brand matching, and presets.
  */
 export const BILINGUAL_CATALOG = [
+  // Gold & Precious Metals (黄金 / 贵金属)
+  { id: "gold_AU9999", market: "GOLD", exchange: "沪金", code: "AU9999", symbol: "Au99.99", currency: "¥", unit: "/克", secid: "118.AU9999", tencentCode: "", name: "黄金9999", enName: "SGE Gold 9999 (CNY/g)", pinyin: "hj9999", keywords: "黄金 金价 国内金价 现货黄金 上金所 沪金 人民币克 gold" },
+  { id: "gold_XAU", market: "GOLD", exchange: "国际金", code: "XAU", symbol: "XAU/USD", currency: "$", unit: "/盎司", secid: "122.XAU", tencentCode: "hf_XAU", name: "伦敦金现", enName: "Spot Gold (XAU/USD)", pinyin: "ldjx", keywords: "黄金 金价 国际金价 现货黄金 伦敦金 xauusd gold" },
+  { id: "gold_AUTD", market: "GOLD", exchange: "沪金", code: "AUTD", symbol: "Au(T+D)", currency: "¥", unit: "/克", secid: "118.AUTD", tencentCode: "", name: "黄金T+D", enName: "SGE Gold T+D (CNY/g)", pinyin: "hjtd", keywords: "黄金 金价 国内金价 延期黄金 上金所 gold" },
+  { id: "gold_GC00Y", market: "GOLD", exchange: "美期金", code: "GC00Y", symbol: "COMEX GC", currency: "$", unit: "/盎司", secid: "101.GC00Y", tencentCode: "hf_GC", name: "COMEX黄金", enName: "COMEX Gold Futures", pinyin: "comexhj", keywords: "黄金 金价 纽约黄金 国际金价 期金 gc gold" },
+  { id: "gold_AUM", market: "GOLD", exchange: "沪期金", code: "AUM", symbol: "沪金主连", currency: "¥", unit: "/克", secid: "113.aum", tencentCode: "", name: "沪金主连", enName: "SHFE Gold Main (CNY/g)", pinyin: "hjzl", keywords: "黄金 金价 沪金期货 上期所 gold" },
+  { id: "gold_XAG", market: "GOLD", exchange: "国际银", code: "XAG", symbol: "XAG/USD", currency: "$", unit: "/盎司", secid: "122.XAG", tencentCode: "hf_XAG", name: "伦敦银现", enName: "Spot Silver (XAG/USD)", pinyin: "ldyx", keywords: "白银 银价 国际银价 现货白银 伦敦银 xagusd silver" },
+  { id: "gold_AGTD", market: "GOLD", exchange: "沪银", code: "AGTD", symbol: "Ag(T+D)", currency: "¥", unit: "/千克", secid: "118.AGTD", tencentCode: "", name: "白银T+D", enName: "SGE Silver T+D (CNY/kg)", pinyin: "bytd", keywords: "白银 银价 上金所 silver" },
+  { id: "gold_SI00Y", market: "GOLD", exchange: "美期银", code: "SI00Y", symbol: "COMEX SI", currency: "$", unit: "/盎司", secid: "101.SI00Y", tencentCode: "hf_SI", name: "COMEX白银", enName: "COMEX Silver Futures", pinyin: "comexby", keywords: "白银 纽约白银 期银 silver" },
+  { id: "gold_AGM", market: "GOLD", exchange: "沪期银", code: "AGM", symbol: "沪银主连", currency: "¥", unit: "/千克", secid: "113.agm", tencentCode: "", name: "沪银主连", enName: "SHFE Silver Main (CNY/kg)", pinyin: "hyzl", keywords: "白银 沪银期货 上期所 silver" },
+  { id: "gold_PT9995", market: "GOLD", exchange: "沪铂", code: "PT9995", symbol: "Pt99.95", currency: "¥", unit: "/克", secid: "118.PT9995", tencentCode: "", name: "铂金9995", enName: "SGE Platinum 9995", pinyin: "bj9995", keywords: "铂金 上金所 platinum" },
+  { id: "gold_PL00Y", market: "GOLD", exchange: "美期铂", code: "PL00Y", symbol: "NYMEX PL", currency: "$", unit: "/盎司", secid: "102.PL00Y", tencentCode: "hf_XPT", name: "NYMEX铂金", enName: "NYMEX Platinum Futures", pinyin: "nymexbj", keywords: "铂金 纽约铂金 xpt platinum" },
+  { id: "gold_PA00Y", market: "GOLD", exchange: "美期钯", code: "PA00Y", symbol: "NYMEX PA", currency: "$", unit: "/盎司", secid: "102.PA00Y", tencentCode: "hf_XPD", name: "NYMEX钯金", enName: "NYMEX Palladium Futures", pinyin: "nymexbj", keywords: "钯金 纽约钯金 xpd palladium" },
+
   // A-shares (沪 / 深)
   { id: "sh600519", market: "CN", exchange: "沪A", code: "600519", symbol: "600519.SH", secid: "1.600519", tencentCode: "sh600519", name: "贵州茅台", enName: "Kweichow Moutai", pinyin: "gzmt" },
   { id: "sz300750", market: "CN", exchange: "深A", code: "300750", symbol: "300750.SZ", secid: "0.300750", tencentCode: "sz300750", name: "宁德时代", enName: "CATL", pinyin: "ndsd" },
@@ -61,6 +99,8 @@ export const BILINGUAL_CATALOG = [
   { id: "sh601899", market: "CN", exchange: "沪A", code: "601899", symbol: "601899.SH", secid: "1.601899", tencentCode: "sh601899", name: "紫金矿业", enName: "Zijin Mining", pinyin: "zjky" },
   { id: "sh600276", market: "CN", exchange: "沪A", code: "600276", symbol: "600276.SH", secid: "1.600276", tencentCode: "sh600276", name: "恒瑞医药", enName: "Hengrui Medicine", pinyin: "hryy" },
   { id: "sh510300", market: "CN", exchange: "沪ETF", code: "510300", symbol: "510300.SH", secid: "1.510300", tencentCode: "sh510300", name: "沪深300ETF", enName: "CSI 300 ETF", pinyin: "hs300etf" },
+  { id: "sh518880", market: "CN", exchange: "沪ETF", code: "518880", symbol: "518880.SH", secid: "1.518880", tencentCode: "sh518880", name: "黄金ETF华安", enName: "HuaAn Gold ETF", pinyin: "hjetf", keywords: "黄金 金价 etf gold" },
+  { id: "sz159934", market: "CN", exchange: "深ETF", code: "159934", symbol: "159934.SZ", secid: "0.159934", tencentCode: "sz159934", name: "黄金ETF易方达", enName: "E Fund Gold ETF", pinyin: "hjetf", keywords: "黄金 金价 etf gold" },
 
   // Hong Kong (港股)
   { id: "hk00700", market: "HK", exchange: "港股", code: "00700", symbol: "00700.HK", secid: "116.00700", tencentCode: "hk00700", name: "腾讯控股", enName: "Tencent Holdings", pinyin: "txkg" },
@@ -75,6 +115,7 @@ export const BILINGUAL_CATALOG = [
   { id: "hk09888", market: "HK", exchange: "港股", code: "09888", symbol: "09888.HK", secid: "116.09888", tencentCode: "hk09888", name: "百度集团-SW", enName: "Baidu HK", pinyin: "bdjt" },
   { id: "hk00388", market: "HK", exchange: "港股", code: "00388", symbol: "00388.HK", secid: "116.00388", tencentCode: "hk00388", name: "香港交易所", enName: "HKEX", pinyin: "xgjys" },
   { id: "hk00941", market: "HK", exchange: "港股", code: "00941", symbol: "00941.HK", secid: "116.00941", tencentCode: "hk00941", name: "中国移动", enName: "China Mobile", pinyin: "zgyd" },
+  { id: "hk02840", market: "HK", exchange: "港ETF", code: "02840", symbol: "02840.HK", secid: "116.02840", tencentCode: "hk02840", name: "SPDR金ETF", enName: "SPDR Gold Trust HK", pinyin: "spdrj", keywords: "黄金 金价 etf gold" },
 
   // US Stocks (美股)
   { id: "usNVDA", market: "US", exchange: "美股", code: "NVDA", symbol: "NVDA.US", secid: "105.NVDA", tencentCode: "usNVDA", name: "英伟达", enName: "NVIDIA Corp.", pinyin: "ywd" },
@@ -94,6 +135,7 @@ export const BILINGUAL_CATALOG = [
   { id: "usPLTR", market: "US", exchange: "美股", code: "PLTR", symbol: "PLTR.US", secid: "105.PLTR", tencentCode: "usPLTR", name: "Palantir", enName: "Palantir Technologies", pinyin: "palantir" },
   { id: "usQQQ", market: "US", exchange: "美ETF", code: "QQQ", symbol: "QQQ.US", secid: "105.QQQ", tencentCode: "usQQQ", name: "纳指100ETF", enName: "Invesco QQQ", pinyin: "qqq" },
   { id: "usSPY", market: "US", exchange: "美ETF", code: "SPY", symbol: "SPY.US", secid: "107.SPY", tencentCode: "usSPY", name: "标普500ETF", enName: "SPDR S&P 500 ETF", pinyin: "spy" },
+  { id: "usGLD", market: "US", exchange: "美ETF", code: "GLD", symbol: "GLD.US", secid: "107.GLD", tencentCode: "usGLD", name: "SPDR黄金ETF", enName: "SPDR Gold Shares", pinyin: "gld", keywords: "黄金 金价 etf gold" },
 
   // Cryptocurrencies (加密货币)
   { id: "crypto_BTC", market: "CRYPTO", exchange: "加密", code: "BTC", symbol: "BTC/USDT", binancePair: "BTCUSDT", cgId: "bitcoin", name: "比特币", enName: "Bitcoin", pinyin: "btb" },
@@ -120,18 +162,19 @@ export const BILINGUAL_CATALOG = [
   { id: "crypto_ARB", market: "CRYPTO", exchange: "加密", code: "ARB", symbol: "ARB/USDT", binancePair: "ARBUSDT", cgId: "arbitrum", name: "Arbitrum", enName: "Arbitrum", pinyin: "arb" },
   { id: "crypto_OP", market: "CRYPTO", exchange: "加密", code: "OP", symbol: "OP/USDT", binancePair: "OPUSDT", cgId: "optimism", name: "Optimism", enName: "Optimism", pinyin: "op" },
   { id: "crypto_AAVE", market: "CRYPTO", exchange: "加密", code: "AAVE", symbol: "AAVE/USDT", binancePair: "AAVEUSDT", cgId: "aave", name: "Aave", enName: "Aave", pinyin: "aave" },
+  { id: "crypto_PAXG", market: "CRYPTO", exchange: "加密", code: "PAXG", symbol: "PAXG/USDT", binancePair: "PAXGUSDT", cgId: "pax-gold", name: "PAX黄金", enName: "PAX Gold", pinyin: "paxg", keywords: "黄金 金价 链上黄金 gold" },
 ];
 
 export const QUICK_PICK_IDS = [
   "sh600519",
   "sz300750",
   "hk00700",
-  "hk01810",
   "usNVDA",
   "usAAPL",
+  "gold_AU9999",
+  "gold_XAU",
   "crypto_BTC",
   "crypto_ETH",
-  "crypto_SOL",
 ];
 
 const CATALOG_BY_ID = new Map(BILINGUAL_CATALOG.map((item) => [item.id, item]));
@@ -147,8 +190,48 @@ const unsupportedBinancePairs = new Set();
 
 export function currencyForMarket(market) {
   if (market === "HK") return "HK$";
-  if (market === "US" || market === "CRYPTO") return "$";
+  if (market === "US" || market === "CRYPTO" || market === "GOLD") return "$";
   return "¥";
+}
+
+export function currencyForStock(stock) {
+  if (!stock) return "¥";
+  if (stock.currency) return stock.currency;
+  if (stock.market === "GOLD") {
+    const secid = String(stock.secid || "");
+    if (secid.startsWith("118.") || secid.startsWith("113.")) return "¥";
+    const code = String(stock.code || "").toUpperCase();
+    if (/^(AU|AG|PT|IAU)/i.test(code)) return "¥";
+    return "$";
+  }
+  return currencyForMarket(stock.market);
+}
+
+export function unitForStock(stock) {
+  if (!stock) return "";
+  if (stock.unit) return stock.unit;
+  if (stock.market !== "GOLD") return "";
+  const secid = String(stock.secid || "");
+  const code = String(stock.code || "").toUpperCase();
+  if (secid.startsWith("118.") || secid.startsWith("113.")) {
+    return code.startsWith("AG") ? "/千克" : "/克";
+  }
+  return "/盎司";
+}
+
+export function unitLabelForStock(stock) {
+  if (!stock || stock.market !== "GOLD") return "—";
+  const cur = currencyForStock(stock);
+  const unit = unitForStock(stock);
+  const curName = cur === "¥" ? "人民币" : "美元";
+  return unit ? `${curName}${unit}` : curName;
+}
+
+export function isDomesticGold(stock) {
+  if (!stock || stock.market !== "GOLD") return false;
+  const secid = String(stock.secid || "");
+  if (secid.startsWith("118.") || secid.startsWith("113.")) return true;
+  return currencyForStock(stock) === "¥";
 }
 
 export function priceDecimals(stock, price) {
@@ -191,7 +274,7 @@ export function formatVolume(vol, market, code = "") {
   if (market === "CRYPTO") {
     return formatLargeNumber(vol, code ? ` ${code}` : "");
   }
-  const unit = market === "CN" ? "手" : "股";
+  const unit = market === "CN" || market === "GOLD" ? "手" : "股";
   return formatLargeNumber(vol, unit);
 }
 
@@ -209,12 +292,40 @@ function toFiniteNumber(val) {
 }
 
 /**
- * Strip user-typed ticker decorations (`$AAPL`, `$BTC`, `BTC/USDT`, `sh600519`,
- * `600519.SH`, `00700.HK`) into a clean search keyword and optional market hint.
+ * Strip user-typed ticker decorations (`$AAPL`, `$BTC`, `BTC/USDT`, `XAU/USD`, `Au99.99`,
+ * `sh600519`, `600519.SH`, `00700.HK`) into a clean search keyword and optional market hint.
  */
 export function normalizeSearchInput(raw) {
   const trimmed = String(raw ?? "").trim();
   if (!trimmed) return { keyword: "", hintedMarket: null };
+
+  // Precious metals spot / SGE / COMEX notation: `XAU/USD`, `xauusd`, `Au99.99`, `Au(T+D)`, `GC00Y`
+  const spotMetal = /^(xau|xag|xpt|xpd)(?:[-/]?usd)?$/i.exec(trimmed);
+  if (spotMetal) {
+    const code = spotMetal[1].toUpperCase();
+    return {
+      keyword: code === "XPT" ? "PL00Y" : code === "XPD" ? "PA00Y" : code,
+      hintedMarket: "GOLD",
+    };
+  }
+
+  const sgeSpot = /^(au|ag|pt)(99\.?99|99\.?95|999|td|\(t\+d\))$/i.exec(trimmed);
+  if (sgeSpot) {
+    const metal = sgeSpot[1].toUpperCase();
+    const suffix = sgeSpot[2].replace(/[.+()]/g, "").toUpperCase();
+    return {
+      keyword: `${metal}${suffix}`,
+      hintedMarket: "GOLD",
+    };
+  }
+
+  const metalFutures = /^(gc00y|si00y|pl00y|pa00y)$/i.exec(trimmed);
+  if (metalFutures) {
+    return {
+      keyword: metalFutures[1].toUpperCase(),
+      hintedMarket: "GOLD",
+    };
+  }
 
   // Crypto pair notation: `BTC/USDT`, `btc-usdt`, `ETH/USD`, `sol.crypto`
   const cryptoPair = /^([a-z0-9]{2,10})(?:[-/]usdt?|[-/]busd|\.crypto)$/i.exec(
@@ -285,7 +396,7 @@ export function normalizeEastmoneySuggestItem(item) {
   const pinyin = String(item.PinYin ?? "").trim().toLowerCase();
 
   if (!rawCode || !name) return null;
-  if (/期权|期货|债|权证|牛熊|涡轮|外汇/.test(typeName)) {
+  if (/期权|债|权证|牛熊|涡轮|外汇/.test(typeName)) {
     return null;
   }
 
@@ -296,8 +407,77 @@ export function normalizeEastmoneySuggestItem(item) {
   let symbol = "";
   let tencentCode = "";
   let secid = quoteId;
+  let currency = "";
+  let unit = "";
 
-  if (mktNum === "1" || (classify === "AStock" && /^[569]/.test(rawCode))) {
+  if (mktNum === "118" || classify === "SGE") {
+    code = rawCode.toUpperCase();
+    if (!/^[A-Z0-9.+_-]{2,16}$/.test(code)) return null;
+    market = "GOLD";
+    const isSilver = code.startsWith("AG");
+    const isPlat = code.startsWith("PT");
+    exchange = isSilver ? "沪银" : isPlat ? "沪铂" : "沪金";
+    id = `gold_${code}`;
+    symbol = code === "AU9999" ? "Au99.99" : code === "AUTD" ? "Au(T+D)" : code === "AGTD" ? "Ag(T+D)" : code;
+    secid = `118.${rawCode}`;
+    currency = "¥";
+    unit = isSilver ? "/千克" : "/克";
+  } else if (mktNum === "122" || classify === "FORPM") {
+    code = rawCode.toUpperCase();
+    if (!/^(XAU|XAG|XPT|XPD)$/.test(code)) return null;
+    market = "GOLD";
+    exchange = code === "XAU" ? "国际金" : code === "XAG" ? "国际银" : "贵金属";
+    id = `gold_${code}`;
+    symbol = `${code}/USD`;
+    secid = `122.${code}`;
+    tencentCode = `hf_${code}`;
+    currency = "$";
+    unit = "/盎司";
+  } else if (mktNum === "123" || classify === "HKPM") {
+    code = rawCode.toUpperCase();
+    if (!/^HL(AU|AG)$/.test(code)) return null;
+    market = "GOLD";
+    exchange = code.endsWith("AG") ? "港银" : "港金";
+    id = `gold_${code}`;
+    symbol = code;
+    secid = `123.${rawCode}`;
+    currency = "$";
+    unit = "/盎司";
+  } else if (
+    (mktNum === "101" || mktNum === "102") &&
+    /^(GC|SI|PL|PA)/i.test(rawCode)
+  ) {
+    code = rawCode.toUpperCase();
+    market = "GOLD";
+    const prefix = code.slice(0, 2);
+    exchange =
+      prefix === "GC"
+        ? "美期金"
+        : prefix === "SI"
+          ? "美期银"
+          : prefix === "PL"
+            ? "美期铂"
+            : "美期钯";
+    id = `gold_${code}`;
+    symbol = `${mktNum === "101" ? "COMEX" : "NYMEX"} ${code}`;
+    secid = `${mktNum}.${rawCode}`;
+    const tqMap = { GC00Y: "hf_GC", SI00Y: "hf_SI", PL00Y: "hf_XPT", PA00Y: "hf_XPD" };
+    tencentCode = tqMap[code] || "";
+    currency = "$";
+    unit = "/盎司";
+  } else if (mktNum === "113" && /^(au|ag)(m|s|\d{4})$/i.test(rawCode)) {
+    code = rawCode.toUpperCase();
+    market = "GOLD";
+    const isSilver = code.startsWith("AG");
+    exchange = isSilver ? "沪期银" : "沪期金";
+    id = `gold_${code}`;
+    symbol = code;
+    secid = `113.${rawCode}`;
+    currency = "¥";
+    unit = isSilver ? "/千克" : "/克";
+  } else if (/期货/.test(typeName)) {
+    return null;
+  } else if (mktNum === "1" || (classify === "AStock" && /^[569]/.test(rawCode))) {
     if (
       !/^(?:AStock|Index|Fund)$/i.test(classify) &&
       !/沪|指数|ETF|基金|A股/.test(typeName)
@@ -359,18 +539,22 @@ export function normalizeEastmoneySuggestItem(item) {
   }
 
   const preset = CATALOG_BY_ID.get(id);
+  const resolvedCurrency = preset?.currency || currency || currencyForMarket(market);
+  const resolvedUnit = preset?.unit || unit || "";
   return {
     id,
     market,
     exchange: preset?.exchange ?? exchange,
     code,
-    symbol,
-    secid,
-    tencentCode,
+    symbol: preset?.symbol ?? symbol,
+    secid: preset?.secid ?? secid,
+    tencentCode: preset?.tencentCode ?? tencentCode,
     name: preset?.name ?? name,
     enName: preset?.enName ?? "",
     pinyin: pinyin || preset?.pinyin || "",
-    currency: currencyForMarket(market),
+    keywords: preset?.keywords ?? "",
+    currency: resolvedCurrency,
+    unit: resolvedUnit,
   };
 }
 
@@ -506,6 +690,20 @@ export function searchLocalCatalog(query, scope = "ALL") {
   const effectiveScope = scope !== "ALL" ? scope : hintedMarket || "ALL";
   const needle = keyword.toLowerCase();
 
+  if (!needle && effectiveScope === "ALL") {
+    const quickRank = new Map(QUICK_PICK_IDS.map((id, i) => [id, i]));
+    return BILINGUAL_CATALOG.slice()
+      .sort(
+        (a, b) =>
+          (quickRank.get(a.id) ?? 999) - (quickRank.get(b.id) ?? 999),
+      )
+      .map((item) => ({
+        ...item,
+        currency: currencyForStock(item),
+        unit: unitForStock(item),
+      }));
+  }
+
   return BILINGUAL_CATALOG.filter((item) => {
     if (effectiveScope !== "ALL" && item.market !== effectiveScope) return false;
     if (!needle) return true;
@@ -514,11 +712,13 @@ export function searchLocalCatalog(query, scope = "ALL") {
       item.symbol.toLowerCase().includes(needle) ||
       item.name.toLowerCase().includes(needle) ||
       item.enName.toLowerCase().includes(needle) ||
-      item.pinyin.toLowerCase().includes(needle)
+      item.pinyin.toLowerCase().includes(needle) ||
+      (item.keywords && item.keywords.toLowerCase().includes(needle))
     );
   }).map((item) => ({
     ...item,
-    currency: currencyForMarket(item.market),
+    currency: currencyForStock(item),
+    unit: unitForStock(item),
   }));
 }
 
@@ -558,7 +758,7 @@ async function searchRemoteEquities(httpFetch, keyword, localMatches, effectiveS
     }
   }
 
-  if (!eastmoneySucceeded || results.length < 2) {
+  if (effectiveScope !== "GOLD" && (!eastmoneySucceeded || results.length < 2)) {
     try {
       const url = `https://smartbox.gtimg.cn/s3/?v=2&t=all&c=1&q=${encodeURIComponent(keyword)}`;
       const res = await httpFetch(url);
@@ -685,25 +885,83 @@ function scoreSearchMatch(item, needle) {
   const name = item.name.toLowerCase();
   const en = (item.enName || "").toLowerCase();
   const py = (item.pinyin || "").toLowerCase();
+  const kws = (item.keywords || "").toLowerCase().split(/\s+/).filter(Boolean);
   if (code === needle || item.symbol.toLowerCase() === needle) return 100;
   if (name === needle || py === needle || en === needle) return 95;
   if (code.startsWith(needle)) return 85;
   if (name.startsWith(needle) || py.startsWith(needle) || en.startsWith(needle)) {
-    return 80;
+    return item.market === "GOLD" ? 84 : 80;
   }
+  if (kws.includes(needle)) return item.market === "GOLD" ? 82 : 76;
   if (name.includes(needle) || en.includes(needle)) return 70;
+  if (kws.some((kw) => kw.includes(needle))) return item.market === "GOLD" ? 68 : 64;
   return 60;
 }
 
 /**
  * Compute exchange trading session status (`24H 交易` for CRYPTO; real exchange
- * timezones `Asia/Shanghai` for CN/HK and `America/New_York` for US).
+ * timezones `Asia/Shanghai` for CN/HK/domestic GOLD and `America/New_York` for US/intl GOLD).
  */
-export function getMarketTradingStatus(market, now = new Date()) {
+export function getMarketTradingStatus(market, now = new Date(), stock = null) {
   if (market === "CRYPTO") {
     return { label: "24H 交易", kind: "live" };
   }
   try {
+    if (market === "GOLD") {
+      if (isDomesticGold(stock)) {
+        const parts = new Intl.DateTimeFormat("en-US", {
+          timeZone: "Asia/Shanghai",
+          weekday: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(now);
+        const map = {};
+        for (const p of parts) map[p.type] = p.value;
+        const weekday = map.weekday;
+        const mins = (Number(map.hour) % 24) * 60 + Number(map.minute);
+
+        if (weekday === "Sun") return { label: "周末休市", kind: "closed" };
+        if (weekday === "Sat") {
+          return mins <= 150
+            ? { label: "夜盘交易", kind: "live" }
+            : { label: "周末休市", kind: "closed" };
+        }
+        if (weekday !== "Mon" && mins <= 150) {
+          return { label: "夜盘交易", kind: "live" };
+        }
+        if (mins >= 1200) {
+          return { label: "夜盘交易", kind: "live" };
+        }
+        if ((mins >= 540 && mins <= 690) || (mins >= 810 && mins <= 930)) {
+          return { label: "交易中", kind: "live" };
+        }
+        if (mins > 690 && mins < 810) {
+          return { label: "午间休市", kind: "closed" };
+        }
+        return { label: mins < 540 ? "未开盘" : "休市中", kind: "closed" };
+      }
+
+      // International spot/futures precious metals (Sun 18:00 ET – Fri 17:00 ET, daily break 17:00–18:00 ET)
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(now);
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      const weekday = map.weekday;
+      const mins = (Number(map.hour) % 24) * 60 + Number(map.minute);
+
+      if (weekday === "Sat") return { label: "周末休市", kind: "closed" };
+      if (weekday === "Fri" && mins >= 1020) return { label: "周末休市", kind: "closed" };
+      if (weekday === "Sun" && mins < 1080) return { label: "周末休市", kind: "closed" };
+      if (mins >= 1020 && mins < 1080) return { label: "盘间结算", kind: "closed" };
+      return { label: "交易中", kind: "live" };
+    }
+
     const tz = market === "US" ? "America/New_York" : "Asia/Shanghai";
     const parts = new Intl.DateTimeFormat("en-US", {
       timeZone: tz,
@@ -843,6 +1101,40 @@ export function parseTencentQuotes(body) {
   let match;
   while ((match = regex.exec(body)) !== null) {
     const rawKey = match[1];
+
+    // Overseas precious metals & commodities (`hf_XAU`, `hf_GC`, `hf_XAG`, `hf_SI`, `hf_XPT`, `hf_XPD`)
+    if (/^hf_/i.test(rawKey)) {
+      const cols = match[2].split(",");
+      if (cols.length < 14) continue;
+      const rawPrice = toFiniteNumber(cols[0]);
+      const prevClose = toFiniteNumber(cols[7]) ?? 0;
+      const price = rawPrice && rawPrice > 0 ? rawPrice : prevClose;
+      if (!price || price <= 0) continue;
+      const open = toFiniteNumber(cols[8]) ?? prevClose;
+      const high = toFiniteNumber(cols[4]) ?? price;
+      const low = toFiniteNumber(cols[5]) ?? price;
+      const diff = prevClose > 0 ? price - prevClose : 0;
+      const pct =
+        toFiniteNumber(cols[1]) ??
+        (prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0);
+
+      quotesByTencentCode.set(rawKey.toLowerCase(), {
+        name: cols[13]?.trim() || "",
+        price,
+        prevClose,
+        open: open > 0 ? open : price,
+        high: high > 0 ? high : price,
+        low: low > 0 ? low : price,
+        diff,
+        pct,
+        volume: toFiniteNumber(cols[9]),
+        turnover: null,
+        turnoverRate: null,
+        mktCap: null,
+      });
+      continue;
+    }
+
     const fields = match[2].split("~");
     if (fields.length < 35) continue;
 
@@ -1230,22 +1522,39 @@ export async function fetchStockTrend(httpFetch, stock, range = "1D") {
   // 1. Primary: Eastmoney trends2 / kline
   if (stock.secid) {
     try {
-      if (range === "1D" || range === "5D") {
-        const ndays = range === "5D" ? 5 : 1;
+      if (range === "1D") {
         const url =
           `https://push2.eastmoney.com/api/qt/stock/trends2/get?secid=${encodeURIComponent(stock.secid)}` +
           `&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13` +
-          `&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=${ndays}&ut=${EASTMONEY_UT}`;
+          `&fields2=f51,f52,f53&iscr=0&ndays=1&ut=${EASTMONEY_UT}`;
         const res = await httpFetch(url);
         if (res.ok) {
           const parsed = parseEastmoneyTrends(res.json());
           if (parsed && parsed.points.length >= 2) return parsed;
         }
+      } else if (range === "5D") {
+        // Multi-day intraday trends live on push2his; fall back to push2 if unavailable
+        for (const host of ["push2his.eastmoney.com", "push2.eastmoney.com"]) {
+          try {
+            const url =
+              `https://${host}/api/qt/stock/trends2/get?secid=${encodeURIComponent(stock.secid)}` +
+              `&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13` +
+              `&fields2=f51,f52,f53&iscr=0&ndays=5&ut=${EASTMONEY_UT}`;
+            const res = await httpFetch(url);
+            if (res.ok) {
+              const parsed = parseEastmoneyTrends(res.json());
+              if (parsed && parsed.points.length >= 2) return parsed;
+            }
+          } catch {
+            // Try next host
+          }
+        }
       } else {
+        const fqt = stock.market === "GOLD" ? 0 : 1;
         const url =
           `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${encodeURIComponent(stock.secid)}` +
           `&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57` +
-          `&klt=101&fqt=1&lmt=25&end=20500101&ut=${EASTMONEY_UT}`;
+          `&klt=101&fqt=${fqt}&lmt=25&end=20500101&ut=${EASTMONEY_UT}`;
         const res = await httpFetch(url);
         if (res.ok) {
           const parsed = parseEastmoneyKlines(res.json());
@@ -1253,12 +1562,31 @@ export async function fetchStockTrend(httpFetch, stock, range = "1D") {
         }
       }
     } catch {
-      // Fallback to Tencent below
+      // Fallback below
+    }
+
+    // For GOLD 1M charts, fall back to 5-day trends when Eastmoney daily kline is blocked
+    if (stock.market === "GOLD" && range === "1M") {
+      try {
+        const url =
+          `https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=${encodeURIComponent(stock.secid)}` +
+          `&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13` +
+          `&fields2=f51,f52,f53&iscr=0&ndays=5&ut=${EASTMONEY_UT}`;
+        const res = await httpFetch(url);
+        if (res.ok) {
+          const parsed = parseEastmoneyTrends(res.json());
+          if (parsed && parsed.points.length >= 2) {
+            return { ...parsed, fallbackRange: "5D" };
+          }
+        }
+      } catch {
+        // Ignore
+      }
     }
   }
 
-  // 2. Fallback: Tencent minute/query & fqkline/get
-  if (stock.tencentCode) {
+  // 2. Fallback: Tencent minute/query & fqkline/get (equities only; hf_* not supported on ifzq)
+  if (stock.tencentCode && !/^hf_/i.test(stock.tencentCode)) {
     if (range === "1D" && stock.market !== "US") {
       try {
         const url = `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${encodeURIComponent(stock.tencentCode)}`;

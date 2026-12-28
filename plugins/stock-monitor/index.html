@@ -31,8 +31,8 @@
             type="text"
             autocomplete="off"
             spellcheck="false"
-            placeholder="搜索 A股 / 港股 / 美股 / 加密货币…"
-            aria-label="搜索股票或加密货币"
+            placeholder="搜索股票 / 黄金 / 加密货币…"
+            aria-label="搜索股票、黄金或加密货币"
           />
           <kbd id="search-kbd" class="kbd">/</kbd>
           <button
@@ -58,6 +58,9 @@
           </button>
           <button class="market-tab" data-market="US" type="button">
             美股 <span class="tab-count" id="cnt-US">0</span>
+          </button>
+          <button class="market-tab" data-market="GOLD" type="button">
+            黄金 <span class="tab-count" id="cnt-GOLD">0</span>
           </button>
           <button class="market-tab" data-market="CRYPTO" type="button">
             加密 <span class="tab-count" id="cnt-CRYPTO">0</span>
@@ -115,7 +118,7 @@
         </div>
       </header>
 
-      <!-- 2. Global Core Market Benchmarks Strip (上证 / 恒指 / 纳指 / BTC) -->
+      <!-- 2. Global Core Market Benchmarks Strip (上证 / 恒指 / 纳指 / 黄金 / BTC) -->
       <section class="indices-strip" id="indices-strip" aria-label="全球核心市场基准"></section>
 
       <!-- 3. Floating Instant Search Dropdown -->
@@ -126,7 +129,8 @@
             <button class="scope-chip" data-sscope="CN" type="button">A股</button>
             <button class="scope-chip" data-sscope="HK" type="button">港股</button>
             <button class="scope-chip" data-sscope="US" type="button">美股</button>
-            <button class="scope-chip" data-sscope="CRYPTO" type="button">加密货币</button>
+            <button class="scope-chip" data-sscope="GOLD" type="button">黄金</button>
+            <button class="scope-chip" data-sscope="CRYPTO" type="button">加密</button>
           </div>
           <span class="search-pop-hint">
             <kbd class="kbd">↵</kbd> 加入并查看 · <kbd class="kbd">⌘↵</kbd> 连续添加
@@ -174,11 +178,11 @@
           </div>
           <h3 class="empty-title">尚未添加监控标的</h3>
           <p class="empty-desc">
-            支持通过代码、中英文名称或拼音首字母搜索 A股、港股、美股与加密货币（如 600519、腾讯、NVDA、BTC、以太坊）；点击下方热门标的可一键加入实时监控。
+            支持通过代码、中英文名称或拼音首字母搜索 A股、港股、美股、黄金贵金属与加密货币（如 600519、黄金9999、XAU、NVDA、BTC）；点击下方热门标的可一键加入实时监控。
           </p>
           <div class="quick-picks" id="quick-picks"></div>
           <button class="tao-btn tao-btn-primary empty-preset-btn" id="btn-add-starter" type="button">
-            + 一键导入 A/港/美/加密 示例监控组合
+            + 一键导入 A/港/美/黄金/加密 示例监控组合
           </button>
         </div>
       </section>

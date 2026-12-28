@@ -3,8 +3,8 @@
   "apiVersion": 1,
   "id": "com.tao.stock-monitor",
   "name": "股票与加密货币",
-  "version": "1.1.2",
-  "description": "搜索 A股、港股、美股与加密货币（中英文/代码），加入自选实时监控价格、走势与涨跌幅。",
+  "version": "1.2.0",
+  "description": "搜索 A股、港股、美股、黄金贵金属与加密货币（中英文/代码），加入自选实时监控价格、走势与涨跌幅。",
   "author": "Tao",
   "category": "金融理财",
   "homepage": "https://github.com/tao-launcher/tao-plugins/tree/master/plugins/stock-monitor",
@@ -13,19 +13,19 @@
   "icon": "icon.svg",
   "keywords": [
     "stock",
-    "stocks",
     "crypto",
-    "bitcoin",
+    "gold",
+    "xau",
     "btc",
     "eth",
-    "sol",
     "股票",
+    "黄金",
+    "金价",
+    "贵金属",
     "行情",
     "自选",
-    "自选股",
     "加密货币",
     "比特币",
-    "以太坊",
     "盯盘",
     "股价",
     "币价",
@@ -51,14 +51,19 @@
     },
     {
       "type": "regex",
+      "pattern": "^(?i)(?:xau(?:[-/]?usd)?|xag(?:[-/]?usd)?|au99\\.?99|au99\\.?95|au\\(?t\\+d\\)?|autd|agtd|pt9995|gc00y|si00y)$",
+      "label": "查询黄金 / 贵金属实时行情"
+    },
+    {
+      "type": "regex",
       "pattern": "^(?i)(?:(?:btc|eth|sol|bnb|xrp|doge|ada|avax|ton|sui|link|dot|ltc|trx|shib|pepe|bch|uni)(?:[-/]?usdt?|\\.crypto)?|[a-z0-9]{2,10}(?:/usdt|-usdt|\\.crypto))$",
       "label": "查询加密货币实时行情"
     }
   ],
   "permissions": ["storage", "clipboard.write", "network"],
   "permissionReasons": {
-    "clipboard.write": "复制当前股票或加密货币实时行情摘要到剪贴板",
-    "network": "检索 A股、港股、美股及加密货币并获取实时行情与走势数据"
+    "clipboard.write": "复制当前股票、黄金或加密货币实时行情摘要到剪贴板",
+    "network": "检索 A股、港股、美股、黄金贵金属及加密货币并获取实时行情与走势数据"
   },
   "networkAllow": [
     "searchapi.eastmoney.com",

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  CORE_INDICES,
   computeSeriesXRatios,
+  currencyForStock,
   downsampleSeries,
   fetchBatchQuotes,
   fetchStockTrend,
@@ -21,6 +23,8 @@ import {
   priceDecimals,
   searchLocalCatalog,
   searchStocks,
+  unitForStock,
+  unitLabelForStock,
 } from "../plugins/stock-monitor/api.mjs";
 
 test("股票与加密货币：规范化跨市场代码前缀与后缀", () => {
@@ -412,4 +416,216 @@ test("股票与加密货币：分时曲线横轴按各市场交易时段映射�
     getExchangeClockLabel("US", new Date("2026-12-23T17:45:00Z")),
     "2026-12-23 12:45",
   );
+});
+
+test("股票与加密货币：黄金与贵金属检索、单位规范化、腾讯容灾、走势与交易时段", async () => {
+  // 1. Input normalization
+  assert.deepEqual(normalizeSearchInput("xau/usd"), {
+    keyword: "XAU",
+    hintedMarket: "GOLD",
+  });
+  assert.deepEqual(normalizeSearchInput("XAUUSD"), {
+    keyword: "XAU",
+    hintedMarket: "GOLD",
+  });
+  assert.deepEqual(normalizeSearchInput("Au99.99"), {
+    keyword: "AU9999",
+    hintedMarket: "GOLD",
+  });
+  assert.deepEqual(normalizeSearchInput("Au(T+D)"), {
+    keyword: "AUTD",
+    hintedMarket: "GOLD",
+  });
+  assert.deepEqual(normalizeSearchInput("GC00Y"), {
+    keyword: "GC00Y",
+    hintedMarket: "GOLD",
+  });
+
+  // 2. Local catalog & benchmarks
+  assert.ok(CORE_INDICES.some((i) => i.id === "idx_gold_cn" && i.secid === "118.AU9999"));
+  assert.ok(CORE_INDICES.some((i) => i.id === "idx_gold_xau" && i.secid === "122.XAU"));
+
+  const goldSearch = searchLocalCatalog("黄金");
+  assert.ok(goldSearch.some((item) => item.id === "gold_AU9999"));
+  assert.ok(goldSearch.some((item) => item.id === "gold_XAU"));
+  assert.ok(goldSearch.some((item) => item.id === "sh518880"));
+  assert.ok(goldSearch.some((item) => item.id === "usGLD"));
+  assert.ok(goldSearch.some((item) => item.id === "crypto_PAXG"));
+
+  const goldPriceSearch = searchLocalCatalog("金价", "GOLD");
+  assert.equal(goldPriceSearch[0]?.id, "gold_AU9999");
+  assert.ok(goldPriceSearch.every((item) => item.market === "GOLD"));
+
+  const defaultAll = searchLocalCatalog("", "ALL").slice(0, 12);
+  assert.ok(defaultAll.some((item) => item.id === "gold_AU9999"));
+  assert.ok(defaultAll.some((item) => item.id === "gold_XAU"));
+
+  // 3. Eastmoney suggest normalization for precious metals & filtering non-precious futures
+  const sge = normalizeEastmoneySuggestItem({
+    Code: "AU9999",
+    Name: "黄金9999",
+    MktNum: "118",
+    QuoteID: "118.AU9999",
+    SecurityTypeName: "现货",
+    Classify: "SGE",
+  });
+  assert.equal(sge?.id, "gold_AU9999");
+  assert.equal(sge?.market, "GOLD");
+  assert.equal(sge?.currency, "¥");
+  assert.equal(sge?.unit, "/克");
+  assert.equal(unitLabelForStock(sge), "人民币/克");
+
+  const spotXau = normalizeEastmoneySuggestItem({
+    Code: "XAU",
+    Name: "黄金/美元",
+    MktNum: "122",
+    QuoteID: "122.XAU",
+    SecurityTypeName: "现货",
+    Classify: "FORPM",
+  });
+  assert.equal(spotXau?.id, "gold_XAU");
+  assert.equal(spotXau?.currency, "$");
+  assert.equal(spotXau?.unit, "/盎司");
+  assert.equal(spotXau?.tencentCode, "hf_XAU");
+  assert.equal(unitLabelForStock(spotXau), "美元/盎司");
+
+  // Non-USD FORPM crosses and non-precious futures are filtered out
+  assert.equal(
+    normalizeEastmoneySuggestItem({
+      Code: "EXAG",
+      Name: "白银/欧元",
+      MktNum: "122",
+      SecurityTypeName: "现货",
+      Classify: "FORPM",
+    }),
+    null,
+  );
+  assert.equal(
+    normalizeEastmoneySuggestItem({
+      Code: "rb2705",
+      Name: "螺纹钢2705",
+      MktNum: "113",
+      SecurityTypeName: "期货",
+      Classify: "Futures",
+    }),
+    null,
+  );
+
+  const shfeGold = normalizeEastmoneySuggestItem({
+    Code: "au2706",
+    Name: "沪金2706",
+    MktNum: "113",
+    SecurityTypeName: "期货",
+    Classify: "Futures",
+  });
+  assert.equal(shfeGold?.id, "gold_AU2706");
+  assert.equal(shfeGold?.market, "GOLD");
+  assert.equal(currencyForStock(shfeGold), "¥");
+  assert.equal(unitForStock(shfeGold), "/克");
+
+  const comexGold = normalizeEastmoneySuggestItem({
+    Code: "GC00Y",
+    Name: "COMEX黄金",
+    MktNum: "101",
+    SecurityTypeName: "期货",
+    Classify: "UniversalFutures",
+  });
+  assert.equal(comexGold?.id, "gold_GC00Y");
+  assert.equal(comexGold?.tencentCode, "hf_GC");
+  assert.equal(formatVolume(17781, "GOLD"), "1.8万手");
+
+  // 4. Tencent hf_* fallback quote parsing & batch fetch failover
+  const tqGold = parseTencentQuotes(
+    'v_hf_XAU="3594.41,-1.16,3594.41,3594.61,3643.07,3592.57,11:11:00,3636.76,3637.83,0,0,0,2026-12-28,伦敦金（现货黄金）";',
+  );
+  assert.equal(tqGold.get("hf_xau")?.price, 3594.41);
+  assert.equal(tqGold.get("hf_xau")?.prevClose, 3636.76);
+  assert.equal(tqGold.get("hf_xau")?.pct, -1.16);
+
+  const { quotes } = await fetchBatchQuotes(
+    async (url) => {
+      if (url.includes("push2.eastmoney.com")) {
+        return {
+          ok: true,
+          status: 200,
+          body: "",
+          json: () => ({
+            data: {
+              diff: [
+                {
+                  f12: "AU9999",
+                  f13: 118,
+                  f14: "黄金9999",
+                  f2: 774.9,
+                  f3: -0.94,
+                  f4: -7.35,
+                  f5: 327010,
+                  f6: 2545397728,
+                  f15: 785.5,
+                  f16: 773.88,
+                  f17: 783,
+                  f18: 782.25,
+                },
+              ],
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        body: 'v_hf_XAU="3595.44,-1.40,3595.44,3595.64,3643.56,3592.82,11:15:00,3646.31,3643.54,0,0,0,2026-12-28,伦敦金";',
+        json: () => ({}),
+      };
+    },
+    [
+      { id: "gold_AU9999", market: "GOLD", code: "AU9999", secid: "118.AU9999", tencentCode: "" },
+      { id: "gold_XAU", market: "GOLD", code: "XAU", secid: "122.XAU", tencentCode: "hf_XAU" },
+    ],
+    false,
+  );
+  assert.equal(quotes.get("gold_AU9999")?.price, 774.9);
+  assert.equal(quotes.get("gold_XAU")?.price, 3595.44);
+
+  // 5. GOLD 1M kline fallback to 5D trends when push2his kline is blocked
+  const gold1m = await fetchStockTrend(
+    async (url) => {
+      if (url.includes("/kline/get")) {
+        return { ok: false, status: 503, body: "", json: () => ({}) };
+      }
+      if (url.includes("push2his.eastmoney.com/api/qt/stock/trends2/get")) {
+        return {
+          ok: true,
+          status: 200,
+          body: "",
+          json: () => ({
+            data: {
+              preClose: 3646.31,
+              trends: [
+                "2026-12-22 07:00,0.00,3619.88",
+                "2026-12-28 11:15,3591.72,3592.01",
+              ],
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404, body: "", json: () => ({}) };
+    },
+    { id: "gold_XAU", market: "GOLD", secid: "122.XAU", tencentCode: "hf_XAU" },
+    "1M",
+  );
+  assert.equal(gold1m?.fallbackRange, "5D");
+  assert.equal(gold1m?.points.length, 2);
+
+  // 6. Trading status for domestic & international gold
+  const cnGold = { id: "gold_AU9999", market: "GOLD", secid: "118.AU9999", currency: "¥" };
+  const intlGold = { id: "gold_XAU", market: "GOLD", secid: "122.XAU", currency: "$" };
+  // Mon 10:30 CST (02:30 UTC) -> CN gold live, Intl gold live (Sun 21:30 ET)
+  assert.equal(getMarketTradingStatus("GOLD", new Date("2026-12-28T02:30:00Z"), cnGold).kind, "live");
+  assert.equal(getMarketTradingStatus("GOLD", new Date("2026-12-28T02:30:00Z"), intlGold).kind, "live");
+  // Mon 21:30 CST (13:30 UTC) -> CN gold night session live
+  assert.equal(getMarketTradingStatus("GOLD", new Date("2026-12-28T13:30:00Z"), cnGold).label, "夜盘交易");
+  // Sun 12:00 CST (04:00 UTC) -> both closed
+  assert.equal(getMarketTradingStatus("GOLD", new Date("2026-12-27T04:00:00Z"), cnGold).kind, "closed");
+  assert.equal(getMarketTradingStatus("GOLD", new Date("2026-12-27T04:00:00Z"), intlGold).kind, "closed");
 });
