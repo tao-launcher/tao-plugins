@@ -214,6 +214,18 @@ export function getDayOfYear(y, m, d) {
   return ymdToDn(y, m, d) - ymdToDn(y, 1, 1) + 1;
 }
 
+export function getYearProgress(y, m, d) {
+  const startDn = ymdToDn(y, 1, 1);
+  const todayDn = ymdToDn(y, m, d);
+  const nextYearDn = ymdToDn(y + 1, 1, 1);
+  // 与假期倒计时一样，按目标日期减去今天计算，今天仍算在剩余天数内。
+  return {
+    elapsedDays: todayDn - startDn,
+    remainingDays: nextYearDn - todayDn,
+    totalDays: nextYearDn - startDn,
+  };
+}
+
 function norm360(deg) {
   let d = deg % 360;
   if (d < 0) d += 360;

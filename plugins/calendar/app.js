@@ -13,6 +13,7 @@ import {
   getSolarTermOnDate,
   getTodayCountdown,
   getTodayYmd,
+  getYearProgress,
   pad2,
   ymdKey,
   ymdToDn,
@@ -540,17 +541,10 @@ function renderDetailCard() {
   detailYearStatsEl.textContent = `第 ${getIsoWeek(y, m, d)} 周 · 第 ${getDayOfYear(y, m, d)} 天`;
 }
 
-function isLeapYear(y) {
-  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-}
-
 // 强绑定真实 today，不随左侧选中日期或翻月/翻年变化。
 function renderMosaicCard() {
   const y = today.year;
-  const totalDays = isLeapYear(y) ? 366 : 365;
-  const startDn = ymdToDn(y, 1, 1);
-  const elapsedDays = todayDn - startDn + 1;
-  const remainingDays = Math.max(0, totalDays - elapsedDays);
+  const { elapsedDays, remainingDays, totalDays } = getYearProgress(y, today.month, today.day);
   const pct = ((elapsedDays / totalDays) * 100).toFixed(1);
 
   const head = createEl("div", "mosaic-head");
@@ -558,22 +552,21 @@ function renderMosaicCard() {
   titleWrap.appendChild(createEl("span", "mosaic-title", `${y} 年已过`));
   titleWrap.appendChild(createEl("span", "mosaic-pct", `${pct}%`));
   head.appendChild(titleWrap);
-  head.appendChild(
-    createEl("span", "mosaic-stats", `${elapsedDays} / ${totalDays} 天 · 剩 ${remainingDays} 天`),
-  );
+  const stats = createEl("span", "mosaic-stats", `${elapsedDays} / ${totalDays} 天 · 剩 ${remainingDays} 天`);
+  stats.title = "已过天数统计到昨天，剩余天数包含今天";
+  head.appendChild(stats);
 
   const grid = createEl("div", "mosaic-grid");
   grid.setAttribute("role", "img");
   grid.setAttribute(
     "aria-label",
-    `${y} 年已过 ${elapsedDays} 天，共 ${totalDays} 天（${pct}%）`,
+    `${y} 年已过 ${elapsedDays} 天，共 ${totalDays} 天（${pct}%），剩 ${remainingDays} 天（含今天）`,
   );
   const frag = document.createDocumentFragment();
   for (let i = 0; i < totalDays; i++) {
-    const dn = startDn + i;
     let cls = "mosaic-cell is-future";
-    if (dn === todayDn) cls = "mosaic-cell is-today";
-    else if (dn < todayDn) cls = "mosaic-cell is-past";
+    if (i === elapsedDays) cls = "mosaic-cell is-today";
+    else if (i < elapsedDays) cls = "mosaic-cell is-past";
     frag.appendChild(createEl("span", cls));
   }
   grid.appendChild(frag);

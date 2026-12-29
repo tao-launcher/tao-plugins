@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getDayOfYear,
   getFestivalsOnDate,
   getLunarDate,
   getMonthLunarSpan,
   getSolarTermOnDate,
   getTodayCountdown,
+  getYearProgress,
   getYearSolarTerms,
   isValidYmd,
   parseYmd,
+  ymdToDn,
 } from "../plugins/calendar/lunar.js";
 import {
   BUILTIN_HOLIDAY_YEARS,
@@ -166,6 +169,27 @@ test("快捷唤醒词解析支持日期、年月、年份、节日与今天", ()
   assert.deepEqual(parseInitialCalendarQuery("春节"), { holidayKeyword: "春节" });
   assert.deepEqual(parseInitialCalendarQuery("今天"), { today: true });
   assert.equal(parseInitialCalendarQuery("2026-02-30"), null);
+});
+
+test("年度剩余天数包含今天，与次年元旦的假期倒计时一致", () => {
+  const index = buildHolidayIndex(buildFallbackHolidayStore());
+  const newYear = index.scheduleMap.get("2027-01-01").holiday;
+  assert.equal(getDayOfYear(2026, 12, 29), 363);
+  for (const day of [29, 30, 31]) {
+    const progress = getYearProgress(2026, 12, day);
+    assert.equal(progress.remainingDays, newYear.startDn - ymdToDn(2026, 12, day));
+    assert.equal(progress.elapsedDays, getDayOfYear(2026, 12, day) - 1);
+    assert.equal(progress.elapsedDays + progress.remainingDays, 365);
+  }
+});
+
+test("年度进度在元旦归零，闰日计入剩余天数", () => {
+  assert.deepEqual(getYearProgress(2027, 1, 1), {
+    elapsedDays: 0, remainingDays: 365, totalDays: 365,
+  });
+  assert.deepEqual(getYearProgress(2028, 2, 29), {
+    elapsedDays: 59, remainingDays: 307, totalDays: 366,
+  });
 });
 
 test("今日倒计时精确到秒并处理子秒与午夜边界", () => {
