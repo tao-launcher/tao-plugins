@@ -22,6 +22,7 @@ import {
   buildFallbackHolidayStore,
   buildHolidayIndex,
   fetchHolidayYear,
+  getNextHolidayInfo,
   parseInitialCalendarQuery,
   shouldAutoRefreshYear,
   validateStoredHolidayYear,
@@ -199,13 +200,8 @@ function formatSyncTime(ts) {
   return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
 }
 
-function getNextHolidayRecord() {
-  return holidayIndex.holidays.find((h) => h.endDn >= todayDn) || null;
-}
-
-function updateSyncIndicator() {
-  const nextHoliday = getNextHolidayRecord();
-  const y = nextHoliday ? nextHoliday.year : today.year;
+function updateSyncIndicator(next = getNextHolidayInfo(holidayIndex, todayDn)) {
+  const y = next?.holiday.year ?? today.year;
   const record = holidayRecords[String(y)];
   const syncMeta = yearSyncStatus.get(y);
 
@@ -549,24 +545,24 @@ function renderMosaicCard() {
 
   const head = createEl("div", "mosaic-head");
   const titleWrap = createEl("div", "mosaic-title-wrap");
-  titleWrap.appendChild(createEl("span", "mosaic-title", `${y} 年已过`));
+  titleWrap.appendChild(createEl("span", "mosaic-title", `${y} 年进度`));
   titleWrap.appendChild(createEl("span", "mosaic-pct", `${pct}%`));
   head.appendChild(titleWrap);
   const stats = createEl("span", "mosaic-stats", `${elapsedDays} / ${totalDays} 天 · 剩 ${remainingDays} 天`);
-  stats.title = "已过天数统计到昨天，剩余天数包含今天";
+  stats.title = `今天是 ${y} 年第 ${elapsedDays} 天，剩余天数从明天算起`;
   head.appendChild(stats);
 
   const grid = createEl("div", "mosaic-grid");
   grid.setAttribute("role", "img");
   grid.setAttribute(
     "aria-label",
-    `${y} 年已过 ${elapsedDays} 天，共 ${totalDays} 天（${pct}%），剩 ${remainingDays} 天（含今天）`,
+    `今天是 ${y} 年第 ${elapsedDays} 天，全年共 ${totalDays} 天，进度 ${pct}%，今天之后还剩 ${remainingDays} 天`,
   );
   const frag = document.createDocumentFragment();
-  for (let i = 0; i < totalDays; i++) {
+  for (let day = 1; day <= totalDays; day++) {
     let cls = "mosaic-cell is-future";
-    if (i === elapsedDays) cls = "mosaic-cell is-today";
-    else if (i < elapsedDays) cls = "mosaic-cell is-past";
+    if (day === elapsedDays) cls = "mosaic-cell is-today";
+    else if (day < elapsedDays) cls = "mosaic-cell is-past";
     frag.appendChild(createEl("span", cls));
   }
   grid.appendChild(frag);
@@ -632,36 +628,24 @@ function scheduleCountdownTick() {
 // 强绑定真实 today，只展示距离今天最近且尚未结束的那一个假期。
 function renderHolidayCard() {
   holidayTitleEl.textContent = "最近假期";
-  updateSyncIndicator();
-
-  const nextHoliday = getNextHolidayRecord();
-  if (nextHoliday) {
-    nextHolidayStripEl.hidden = false;
+  const next = getNextHolidayInfo(holidayIndex, todayDn);
+  updateSyncIndicator(next);
+  nextHolidayStripEl.hidden = !next;
+  if (next) {
+    const { holiday, ongoing, label, jumpDn, title } = next;
     const left = createEl("span");
-    const displayName =
-      nextHoliday.year !== today.year
-        ? `${nextHoliday.year} ${nextHoliday.name}`
-        : nextHoliday.name;
-    if (todayDn >= nextHoliday.startDn && todayDn <= nextHoliday.endDn) {
+    const name = holiday.name.includes("·") && holiday.shortName ? holiday.shortName : holiday.name;
+    const displayName = holiday.year !== today.year ? `${holiday.year} ${name}` : name;
+    if (ongoing) {
       left.appendChild(createEl("strong", "", `正在放假：${displayName}`));
-      const remain = nextHoliday.endDn - todayDn + 1;
-      nextHolidayStripEl.replaceChildren(
-        left,
-        createEl("span", "next-holiday-days", `剩 ${remain} 天`),
-      );
     } else {
-      const diff = nextHoliday.startDn - todayDn;
       left.append("下一假期：");
       left.appendChild(createEl("strong", "", displayName));
-      left.append(`（${nextHoliday.days}天）`);
-      nextHolidayStripEl.replaceChildren(
-        left,
-        createEl("span", "next-holiday-days", `${diff} 天后`),
-      );
+      left.appendChild(createEl("span", "next-holiday-length", `（共 ${holiday.days} 天）`));
     }
-    nextHolidayStripEl.dataset.jumpDn = String(nextHoliday.startDn);
-  } else {
-    nextHolidayStripEl.hidden = true;
+    nextHolidayStripEl.replaceChildren(left, createEl("span", "next-holiday-days", label));
+    nextHolidayStripEl.title = title;
+    nextHolidayStripEl.dataset.jumpDn = String(jumpDn);
   }
 
   renderMosaicCard();
@@ -845,8 +829,7 @@ btnRefreshHolidaysEl.addEventListener("click", () => {
       syncHolidayYear(today.year, { force: true, silent: true }),
       syncHolidayYear(today.year + 1, { force: true, silent: true }),
     ]);
-    const nextH = getNextHolidayRecord();
-    const targetYear = nextH ? nextH.year : today.year;
+    const targetYear = getNextHolidayInfo(holidayIndex, todayDn)?.holiday.year ?? today.year;
     const record = holidayRecords[String(targetYear)];
     const meta = yearSyncStatus.get(targetYear);
     if (record?.source === "live") {

@@ -20,6 +20,7 @@ import {
   fetchHolidayYear,
   getContiguousDateRanges,
   getHolidayRangeLabel,
+  getNextHolidayInfo,
   parseInitialCalendarQuery,
   shouldAutoRefreshYear,
   validateAndNormalizeHolidayCn,
@@ -86,6 +87,49 @@ test("内置 2025–2027 法定节假日与调休索引完整", () => {
   assert.equal(index.scheduleMap.get("2027-02-14")?.type, "work");
 });
 
+test("最近假期按日期差倒数，假期内从第 1 天开始，结束后切换到下一假期", () => {
+  const index = buildHolidayIndex(buildFallbackHolidayStore());
+  const cases = [
+    [2026, 12, 29, "元旦", false, "3 天后"],
+    [2026, 12, 31, "元旦", false, "明天放假"],
+    [2027, 1, 1, "元旦", true, "第 1 / 3 天"],
+    [2027, 1, 2, "元旦", true, "第 2 / 3 天"],
+    [2027, 1, 3, "元旦", true, "最后一天"],
+    [2027, 1, 4, "春节", false, "32 天后"],
+    [2027, 2, 3, "春节", false, "2 天后"],
+    [2027, 2, 4, "春节", false, "明天放假"],
+    [2027, 2, 5, "春节", true, "第 1 / 9 天"],
+    [2027, 6, 9, "端午节", true, "仅此一天"],
+  ];
+  for (const [year, month, day, name, ongoing, label] of cases) {
+    const info = getNextHolidayInfo(index, ymdToDn(year, month, day));
+    assert.equal(info.holiday.name, name);
+    assert.equal(info.ongoing, ongoing);
+    assert.equal(info.label, label);
+    assert.equal(info.jumpDn, info.holiday.startDn);
+  }
+  assert.equal(getNextHolidayInfo(index, ymdToDn(2027, 10, 8)), null);
+});
+
+test("假期提示标明剩余天数的起点，节后首个工作日考虑周末和补班", () => {
+  const index = buildHolidayIndex(buildFallbackHolidayStore());
+  const newYear = getNextHolidayInfo(index, ymdToDn(2027, 1, 1));
+  assert.match(newYear.title, /1\/1–1\/3，共 3 天/);
+  assert.match(newYear.title, /今天之后还剩 2 天/);
+  assert.match(newYear.title, /1 月 4 日（星期一）/);
+  const spring = getNextHolidayInfo(index, ymdToDn(2027, 1, 4));
+  assert.match(spring.title, /32 天（不含今天）/);
+  assert.match(spring.title, /2 月 14 日（星期日，调休补班）/);
+  const fridays = buildHolidayIndex({
+    2027: { items: [
+      { name: "年初假期", offDays: ["2027-01-01"] },
+      { name: "年末假期", offDays: ["2027-12-31"] },
+    ] },
+  });
+  assert.match(getNextHolidayInfo(fridays, ymdToDn(2027, 1, 1)).title, /1 月 4 日（星期一）/);
+  assert.doesNotMatch(getNextHolidayInfo(fridays, ymdToDn(2027, 12, 31)).title, /节后首个工作日/);
+});
+
 test("holiday-cn JSON 校验、分组与非连续假期区间处理", () => {
   const payload = {
     year: 2028,
@@ -118,6 +162,11 @@ test("holiday-cn JSON 校验、分组与非连续假期区间处理", () => {
   const idx = buildHolidayIndex({ 2028: ok.record });
   assert.equal(idx.scheduleMap.get("2028-10-02"), undefined);
   assert.equal(idx.scheduleMap.get("2028-10-08")?.type, "work");
+  const gap = getNextHolidayInfo(idx, ymdToDn(2028, 10, 2));
+  assert.equal(gap.ongoing, false);
+  assert.equal(gap.label, "明天放假");
+  assert.equal(gap.jumpDn, ymdToDn(2028, 10, 3));
+  assert.equal(getNextHolidayInfo(idx, gap.jumpDn).label, "最后一天");
 
   assert.equal(validateAndNormalizeHolidayCn({ year: 2028, days: [] }, 2028).status, "unpublished");
   assert.equal(validateAndNormalizeHolidayCn({ year: 2027, days: payload.days }, 2028).status, "invalid");
@@ -171,24 +220,30 @@ test("快捷唤醒词解析支持日期、年月、年份、节日与今天", ()
   assert.equal(parseInitialCalendarQuery("2026-02-30"), null);
 });
 
-test("年度剩余天数包含今天，与次年元旦的假期倒计时一致", () => {
+test("年度进度计入今天，剩余天数比到次年元旦的倒计时少一天", () => {
   const index = buildHolidayIndex(buildFallbackHolidayStore());
   const newYear = index.scheduleMap.get("2027-01-01").holiday;
   assert.equal(getDayOfYear(2026, 12, 29), 363);
   for (const day of [29, 30, 31]) {
     const progress = getYearProgress(2026, 12, day);
-    assert.equal(progress.remainingDays, newYear.startDn - ymdToDn(2026, 12, day));
-    assert.equal(progress.elapsedDays, getDayOfYear(2026, 12, day) - 1);
+    assert.equal(progress.remainingDays, newYear.startDn - ymdToDn(2026, 12, day) - 1);
+    assert.equal(progress.elapsedDays, getDayOfYear(2026, 12, day));
     assert.equal(progress.elapsedDays + progress.remainingDays, 365);
   }
 });
 
-test("年度进度在元旦归零，闰日计入剩余天数", () => {
+test("元旦是年度第 1 天，闰日是第 60 天，年末没有剩余天数", () => {
   assert.deepEqual(getYearProgress(2027, 1, 1), {
-    elapsedDays: 0, remainingDays: 365, totalDays: 365,
+    elapsedDays: 1, remainingDays: 364, totalDays: 365,
+  });
+  assert.deepEqual(getYearProgress(2027, 12, 31), {
+    elapsedDays: 365, remainingDays: 0, totalDays: 365,
   });
   assert.deepEqual(getYearProgress(2028, 2, 29), {
-    elapsedDays: 59, remainingDays: 307, totalDays: 366,
+    elapsedDays: 60, remainingDays: 306, totalDays: 366,
+  });
+  assert.deepEqual(getYearProgress(2028, 12, 31), {
+    elapsedDays: 366, remainingDays: 0, totalDays: 366,
   });
 });
 

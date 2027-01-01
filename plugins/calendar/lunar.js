@@ -215,14 +215,13 @@ export function getDayOfYear(y, m, d) {
 }
 
 export function getYearProgress(y, m, d) {
-  const startDn = ymdToDn(y, 1, 1);
-  const todayDn = ymdToDn(y, m, d);
-  const nextYearDn = ymdToDn(y + 1, 1, 1);
-  // 与假期倒计时一样，按目标日期减去今天计算，今天仍算在剩余天数内。
+  // 按年内日序统计进度，今天计入进度，剩余天数从明天算起。
+  const elapsedDays = getDayOfYear(y, m, d);
+  const totalDays = getDayOfYear(y, 12, 31);
   return {
-    elapsedDays: todayDn - startDn,
-    remainingDays: nextYearDn - todayDn,
-    totalDays: nextYearDn - startDn,
+    elapsedDays,
+    remainingDays: totalDays - elapsedDays,
+    totalDays,
   };
 }
 

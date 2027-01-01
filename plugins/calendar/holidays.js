@@ -4,6 +4,7 @@
  */
 import { tao } from "./sdk.js";
 import {
+  WEEKDAYS_CN,
   dnToYmd,
   formatShortMd,
   parseYmd,
@@ -396,7 +397,51 @@ export function buildHolidayIndex(yearRecordsMap) {
   }
 
   holidays.sort((a, b) => a.startDn - b.startDn);
-  return { scheduleMap, holidays, years };
+  // 同名假期可能分段，按实际放假日期查找，避免把中间的工作日算进假期。
+  const restDates = [...scheduleMap.keys()].filter((key) => scheduleMap.get(key).type === "rest").sort();
+  return { scheduleMap, holidays, years, restDates };
+}
+
+function firstWorkdayAfter(index, endDn) {
+  for (let dn = endDn + 1; ; dn++) {
+    const { year, month, day, weekday } = dnToYmd(dn);
+    const type = index.scheduleMap.get(ymdKey(year, month, day))?.type;
+    if (type === "rest") continue;
+    if (!type && !index.years[year]) return null;
+    if (type !== "work" && (weekday === 0 || weekday === 6)) continue;
+    const note = type === "work" ? "，调休补班" : "";
+    return `${month} 月 ${day} 日（${WEEKDAYS_CN[weekday]}${note}）`;
+  }
+}
+
+export function getNextHolidayInfo(index, todayDn) {
+  const today = dnToYmd(todayDn);
+  const todayKey = ymdKey(today.year, today.month, today.day);
+  const nextKey = index.restDates.find((key) => key >= todayKey);
+  if (!nextKey) return null;
+
+  const { holiday } = index.scheduleMap.get(nextKey);
+  const ongoing = nextKey === todayKey;
+  const details = [`${holiday.name}假期 ${holiday.rangeLabel}，共 ${holiday.days} 天`];
+  let jumpDn = holiday.startDn;
+  let label;
+  if (ongoing) {
+    const day = holiday.offDays.indexOf(todayKey) + 1;
+    const remaining = holiday.days - day;
+    if (holiday.days === 1) label = "仅此一天";
+    else if (remaining === 0) label = "最后一天";
+    else label = `第 ${day} / ${holiday.days} 天`;
+    details.push(remaining ? `今天之后还剩 ${remaining} 天` : "今天是假期最后一天");
+  } else {
+    const { year, month, day } = parseYmd(nextKey);
+    jumpDn = ymdToDn(year, month, day);
+    const diff = jumpDn - todayDn;
+    label = diff === 1 ? "明天放假" : `${diff} 天后`;
+    details.push(`距放假还有 ${diff} 天（不含今天）`);
+  }
+  const workday = firstWorkdayAfter(index, holiday.endDn);
+  if (workday) details.push(`节后首个工作日 ${workday}`);
+  return { holiday, ongoing, label, jumpDn, title: details.join("\n") };
 }
 
 /**
